@@ -131,7 +131,12 @@ const nav = [
   },
   {
     title: "FINANCE",
-    items: [["finance", "Finance", Wallet]],
+    items: [
+      ["finance", "Finance", Wallet],
+      ["consolidated", "Consolidated Financials", ChartColumn, "finance"],
+      ["profit-loss", "Profit and Loss", TrendingUp, "finance"],
+      ["balance-sheet", "Balance Sheet", Landmark, "finance"],
+    ],
   },
   {
     title: "ACCOUNTING & FINANCE",
@@ -168,6 +173,9 @@ const nav = [
 ];
 const titles: Record<string, [string, string]> = {
   finance: ["Finance", "Your dedicated finance workspace."],
+  consolidated: ["Consolidated Financials", "Finance · Consolidated Financials"],
+  "profit-loss": ["Profit and Loss", "Finance · Profit and Loss"],
+  "balance-sheet": ["Balance Sheet", "Finance · Balance Sheet"],
   dashboard: [
     "Executive Dashboard",
     "A clear view of your financial performance.",
@@ -795,12 +803,13 @@ function App() {
                 </span>
                 <ChevronDown size={12} />
               </div>
-              {g.items.map(([id, label, Icon]: any) => (
+              {g.items.map(([id, label, Icon, parent]: any) => (
                 <button
                   key={id}
                   aria-label={label}
                   title={label}
-                  className={"nav-item " + (page === id ? "active" : "")}
+                  className={"nav-item " + (parent ? "nav-subitem " : "") + (page === id ? "active" : "")}
+                  aria-current={page === id ? "page" : undefined}
                   onClick={() => go(id)}
                 >
                   <Icon size={17} strokeWidth={1.7} />
@@ -862,6 +871,7 @@ function App() {
             <div className="breadcrumb">
               Workspace
               <ChevronRight size={13} />
+              {["consolidated", "profit-loss", "balance-sheet"].includes(page) && <>Finance<ChevronRight size={13} /></>}
               <strong>{titles[page][0]}</strong>
             </div>
           </div>
@@ -1036,7 +1046,7 @@ function App() {
               <h1>{titles[page][0]}</h1>
               <p>{titles[page][1]}</p>
             </div>
-            {page !== "finance" && <div className="heading-actions">
+            {!["finance", "consolidated", "profit-loss", "balance-sheet"].includes(page) && <div className="heading-actions">
               {["master", "opex"].includes(page) && canWrite && (
                 <button
                   className="btn"
@@ -1191,8 +1201,47 @@ function App() {
             <section className="panel" aria-label="Finance workspace">
               <div className="empty-state">
                 <Wallet size={30} />
-                <strong>No sub-modules yet</strong>
-                <p>Finance sub-modules will appear here once they are defined.</p>
+                <strong>Finance sub-modules</strong>
+                <p>Select a sub-module to open its workspace.</p>
+                <button className="btn primary" onClick={() => go("consolidated")}>
+                  <ChartColumn size={16} /> Consolidated Financials <ArrowRight size={16} />
+                </button>
+                <button className="btn primary" onClick={() => go("profit-loss")}>
+                  <TrendingUp size={16} /> Profit and Loss <ArrowRight size={16} />
+                </button>
+                <button className="btn primary" onClick={() => go("balance-sheet")}>
+                  <Landmark size={16} /> Balance Sheet <ArrowRight size={16} />
+                </button>
+              </div>
+            </section>
+          )}
+          {page === "consolidated" && (
+            <section className="panel" aria-label="Consolidated Financials workspace">
+              <div className="empty-state">
+                <ChartColumn size={30} />
+                <strong>No reports configured yet</strong>
+                <p>This sub-module is ready for your consolidated financial reporting requirements.</p>
+                <button className="btn" onClick={() => go("finance")}>Back to Finance</button>
+              </div>
+            </section>
+          )}
+          {page === "profit-loss" && (
+            <section className="panel" aria-label="Profit and Loss workspace">
+              <div className="empty-state">
+                <TrendingUp size={30} />
+                <strong>No reports configured yet</strong>
+                <p>This sub-module is ready for your profit and loss reporting requirements.</p>
+                <button className="btn" onClick={() => go("finance")}>Back to Finance</button>
+              </div>
+            </section>
+          )}
+          {page === "balance-sheet" && (
+            <section className="panel" aria-label="Balance Sheet workspace">
+              <div className="empty-state">
+                <Landmark size={30} />
+                <strong>No reports configured yet</strong>
+                <p>This sub-module is ready for your balance sheet reporting requirements.</p>
+                <button className="btn" onClick={() => go("finance")}>Back to Finance</button>
               </div>
             </section>
           )}

@@ -130,6 +130,10 @@ const nav = [
     items: [["dashboard", "Executive Dashboard", LayoutDashboard]],
   },
   {
+    title: "FINANCE",
+    items: [["finance", "Finance", Wallet]],
+  },
+  {
     title: "ACCOUNTING & FINANCE",
     items: [
       ["ledger", "General Ledger", BookOpen],
@@ -163,6 +167,7 @@ const nav = [
   },
 ];
 const titles: Record<string, [string, string]> = {
+  finance: ["Finance", "Your dedicated finance workspace."],
   dashboard: [
     "Executive Dashboard",
     "A clear view of your financial performance.",
@@ -774,13 +779,14 @@ function App() {
             <div className="nav-group" key={g.title}>
               <div className="nav-label">
                 {React.createElement(
-                  [LayoutDashboard, Wallet, ShieldCheck, Settings][groupIndex],
+                  [LayoutDashboard, Wallet, Wallet, ShieldCheck, Settings][groupIndex],
                   { size: 14 },
                 )}
                 <span>
                   {
                     [
                       "Overview",
+                      "Finance",
                       "Accounting & Finance",
                       "Control & Reporting",
                       "Workspace",
@@ -1030,7 +1036,7 @@ function App() {
               <h1>{titles[page][0]}</h1>
               <p>{titles[page][1]}</p>
             </div>
-            <div className="heading-actions">
+            {page !== "finance" && <div className="heading-actions">
               {["master", "opex"].includes(page) && canWrite && (
                 <button
                   className="btn"
@@ -1174,12 +1180,21 @@ function App() {
                   </button>
                 )
               )}
-            </div>
+            </div>}
           </div>
           {dash.isError && (
             <div className="banner warning">
               {(dash.error as Error).message}
             </div>
+          )}
+          {page === "finance" && (
+            <section className="panel" aria-label="Finance workspace">
+              <div className="empty-state">
+                <Wallet size={30} />
+                <strong>No sub-modules yet</strong>
+                <p>Finance sub-modules will appear here once they are defined.</p>
+              </div>
+            </section>
           )}
           {page === "dashboard" && (
             <>

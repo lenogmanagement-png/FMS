@@ -1,2 +1,3 @@
+- [Finance category scope](finance-scope.md) — Finance is a separate user-defined category; sub-modules come from the user's requirements.
 - [Explicit demo sign-in](login.md) — Keep sign-in user-initiated, bounded by a timeout, and failures visible.
 - [Preview port recovery](preview-routing.md) — Preserve stale-address recovery; workflow operations can overwrite external port mappings.

@@ -680,7 +680,9 @@ function App() {
               const f = new FormData(e.currentTarget);
               setLogging(true);
               setLoginError("");
-              const signal = AbortSignal.timeout(15000);
+              const controller = new AbortController();
+              const timer = window.setTimeout(() => controller.abort(), 15000);
+              const signal = controller.signal;
               try {
                 await api("/api/auth/login", "POST", {
                   email: f.get("email"),
@@ -696,6 +698,7 @@ function App() {
                     : e.message || "Unable to sign in. Please try again.",
                 );
               } finally {
+                window.clearTimeout(timer);
                 setLogging(false);
               }
             }}

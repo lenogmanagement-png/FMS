@@ -18,6 +18,9 @@ test("incorrect credentials show an error and permit retry", async ({ page }) =>
 });
 
 test("stalled sign-in times out and permits retry", async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(AbortSignal, "timeout", { value: undefined });
+  });
   await page.route("**/api/auth/login", async () => {
     // Deliberately leave the request pending to simulate a stalled connection.
   });
@@ -29,4 +32,16 @@ test("stalled sign-in times out and permits retry", async ({ page }) => {
     { timeout: 20000 },
   );
   await expect(page.getByRole("button", { name: "Sign in to your workspace" })).toBeEnabled();
+});
+
+test("sign-in works without the newer browser timeout API", async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(AbortSignal, "timeout", { value: undefined });
+  });
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.goto("/");
+  await page.getByRole("button", { name: "Sign in to your workspace" }).click();
+  await expect(page.locator("h1")).toHaveText("Executive Dashboard");
+  expect(errors).toEqual([]);
 });

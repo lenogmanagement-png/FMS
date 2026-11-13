@@ -1,5 +1,23 @@
 import { test, expect } from "@playwright/test";
 
+test("empty credentials display an explanation instead of silently blocking", async ({ page }) => {
+  await page.goto("/");
+  await page.locator('input[name="email"]').fill("");
+  await page.getByRole("button", { name: "Sign in to your workspace" }).click();
+  await expect(page.getByRole("alert")).toHaveText("Enter your email address and password.");
+});
+
+test("explicit demo entry works with empty credentials and blocked browser storage", async ({ page }) => {
+  await page.addInitScript(() => {
+    Storage.prototype.removeItem = () => { throw new Error("Storage is blocked"); };
+  });
+  await page.goto("/");
+  await page.locator('input[name="email"]').fill("");
+  await page.locator('input[name="password"]').fill("");
+  await page.getByRole("button", { name: "Open demo workspace" }).click();
+  await expect(page.locator("h1")).toHaveText("Executive Dashboard");
+});
+
 test("manual sign-in opens the management dashboard", async ({ page }) => {
   await page.goto("/");
   const submit = page.getByRole("button", { name: "Sign in to your workspace" });

@@ -662,6 +662,30 @@ function App() {
     expenditure: Number(r.expenditure),
     profit: Number(sub(r.revenue, r.expenditure)),
   }));
+  async function signIn(credentials?: { email: string; password: string }) {
+    if (logging) return;
+    setLogging(true);
+    setLoginError("");
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 15000);
+    try {
+      await api(
+        credentials ? "/api/auth/login" : "/api/auth/demo",
+        "POST",
+        credentials,
+        controller.signal,
+      );
+      const authenticated = await api("/api/me", "GET", undefined, controller.signal);
+      queryClient.setQueryData(["me"], authenticated);
+    } catch (error: any) {
+      setLoginError(controller.signal.aborted
+        ? "Sign-in timed out. Please try again."
+        : error.message || "Unable to sign in. Please try again.");
+    } finally {
+      window.clearTimeout(timer);
+      setLogging(false);
+    }
+  }
   if (!me.data)
     return (
       <div className="login-page">
@@ -674,39 +698,25 @@ function App() {
           <h1>Welcome to LFMS</h1>
           <p>One workspace. Every company. A clearer financial picture.</p>
           <form
+            noValidate
             onSubmit={async (e) => {
               e.preventDefault();
               if (logging) return;
               const f = new FormData(e.currentTarget);
-              setLogging(true);
-              setLoginError("");
-              const controller = new AbortController();
-              const timer = window.setTimeout(() => controller.abort(), 15000);
-              const signal = controller.signal;
-              try {
-                await api("/api/auth/login", "POST", {
-                  email: f.get("email"),
-                  password: f.get("password"),
-                }, signal);
-                const authenticated = await api("/api/me", "GET", undefined, signal);
-                sessionStorage.removeItem("lfmsLoggedOut");
-                queryClient.setQueryData(["me"], authenticated);
-              } catch (e: any) {
-                setLoginError(
-                  signal.aborted
-                    ? "Sign-in timed out. Please try again."
-                    : e.message || "Unable to sign in. Please try again.",
-                );
-              } finally {
-                window.clearTimeout(timer);
-                setLogging(false);
+              const email = String(f.get("email") ?? "").trim();
+              const password = String(f.get("password") ?? "");
+              if (!email || !password) {
+                setLoginError("Enter your email address and password.");
+                return;
               }
+              await signIn({ email, password });
             }}
           >
             <Field label="Email address">
               <input
                 name="email"
                 type="email"
+                autoComplete="username"
                 defaultValue={config.data?.demo ? "director@lenog.demo" : ""}
                 required
               />
@@ -715,6 +725,7 @@ function App() {
               <input
                 name="password"
                 type="password"
+                autoComplete="current-password"
                 defaultValue={config.data?.demo ? "LenogDemo2026!" : ""}
                 required
               />
@@ -727,6 +738,15 @@ function App() {
           </form>
           {config.data?.demo && (
             <div className="demo-note">
+              <button
+                type="button"
+                className="btn primary"
+                disabled={logging}
+                onClick={() => signIn()}
+              >
+                Open demo workspace
+              </button>
+              <br />
               Demonstration access
               <br />
               director@lenog.demo · LenogDemo2026!

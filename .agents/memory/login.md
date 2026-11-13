@@ -19,3 +19,9 @@ Treat the embedded public preview as a separate authentication test environment.
 **Why:** Direct login tests passed while the user's preview logs still showed a failed development WebSocket connection. Localhost-only verification missed that failure.
 
 **How to apply:** Verify both the preview connection and successful sign-in within an allowed parent frame before claiming a preview login report is resolved. A passing test does not establish that the user's existing browser tab has recovered.
+
+Keep the primary credential button usable as a native browser form, not only a JavaScript submission handler.
+
+**Why:** The user repeatedly reported that clicking “Sign in to your workspace” did nothing, and explicitly continued using that button after a separate demo button was offered. Native submission was verified with page scripts disabled after rendering; the exact cause in the user's browser remains unconfirmed.
+
+**How to apply:** Preserve the server's browser-form success/error redirects and credential validation alongside the JSON login API. Referrer policy must permit a same-origin POST Origin header: `no-referrer` produced `Origin: null` and failed the origin check in Chromium.

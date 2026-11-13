@@ -293,7 +293,12 @@ function App() {
     [detail, setDetail] = useState<any>(null),
     [mobile, setMobile] = useState(false),
     [logging, setLogging] = useState(false),
-    [loginError, setLoginError] = useState(""),
+    [loginError, setLoginError] = useState(() => {
+      const code = new URLSearchParams(window.location.search).get("loginError");
+      return code === "fields" ? "Enter a valid email address and password." :
+        code === "credentials" ? "Email or password is incorrect" :
+        code ? "Unable to sign in. Please try again." : "";
+    }),
     [masterTab, setMasterTab] = useState("customers"),
     [report, setReport] = useState("Profit & Loss Statement");
   const config = useQuery({
@@ -698,19 +703,9 @@ function App() {
           <h1>Welcome to LFMS</h1>
           <p>One workspace. Every company. A clearer financial picture.</p>
           <form
+            action="/api/auth/login"
+            method="post"
             noValidate
-            onSubmit={async (e) => {
-              e.preventDefault();
-              if (logging) return;
-              const f = new FormData(e.currentTarget);
-              const email = String(f.get("email") ?? "").trim();
-              const password = String(f.get("password") ?? "");
-              if (!email || !password) {
-                setLoginError("Enter your email address and password.");
-                return;
-              }
-              await signIn({ email, password });
-            }}
           >
             <Field label="Email address">
               <input

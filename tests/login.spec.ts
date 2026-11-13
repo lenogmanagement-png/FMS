@@ -4,7 +4,7 @@ test("empty credentials display an explanation instead of silently blocking", as
   await page.goto("/");
   await page.locator('input[name="email"]').fill("");
   await page.getByRole("button", { name: "Sign in to your workspace" }).click();
-  await expect(page.getByRole("alert")).toHaveText("Enter your email address and password.");
+  await expect(page.getByRole("alert")).toHaveText("Enter a valid email address and password.");
 });
 
 test("explicit demo entry works with empty credentials and blocked browser storage", async ({ page }) => {
@@ -22,7 +22,10 @@ test("manual sign-in opens the management dashboard", async ({ page }) => {
   await page.goto("/");
   const submit = page.getByRole("button", { name: "Sign in to your workspace" });
   await expect(submit).toBeEnabled();
+  const submission = page.waitForRequest((request) =>
+    request.url().endsWith("/api/auth/login") && request.method() === "POST");
   await submit.click();
+  expect((await submission).isNavigationRequest()).toBe(true);
   await expect(page.locator("h1")).toHaveText("Executive Dashboard");
   await expect(page.getByRole("button", { name: "System Administration", exact: true })).toBeVisible();
 });
@@ -39,11 +42,11 @@ test("stalled sign-in times out and permits retry", async ({ page }) => {
   await page.addInitScript(() => {
     Object.defineProperty(AbortSignal, "timeout", { value: undefined });
   });
-  await page.route("**/api/auth/login", async () => {
+  await page.route("**/api/auth/demo", async () => {
     // Deliberately leave the request pending to simulate a stalled connection.
   });
   await page.goto("/");
-  await page.getByRole("button", { name: "Sign in to your workspace" }).click();
+  await page.getByRole("button", { name: "Open demo workspace" }).click();
   await expect(page.getByRole("button", { name: "Connecting…" })).toBeDisabled();
   await expect(page.getByRole("alert")).toHaveText(
     "Sign-in timed out. Please try again.",

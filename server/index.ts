@@ -27,8 +27,12 @@ await fs.mkdir(uploadRoot, { recursive: true });
 const app = express();
 const httpServer = createHttpServer(app);
 app.set("trust proxy", 1);
-app.use(helmet({ contentSecurityPolicy: false }));
+app.use(helmet({
+  contentSecurityPolicy: false,
+  referrerPolicy: { policy: "strict-origin-when-cross-origin" },
+}));
 app.use(express.json({ limit: "2mb" }));
+app.use(express.urlencoded({ extended: false, limit: "8kb" }));
 app.use(cookieParser());
 app.use(
   "/api",
@@ -73,8 +77,12 @@ app.post(
   "/api/auth/login",
   rateLimit({ windowMs: 900000, limit: demo ? 300 : 30 }),
   async (req, res) => {
+    const form = req.is("application/x-www-form-urlencoded");
+    try {
+    if (req.headers.origin && new URL(req.headers.origin).host !== req.headers.host)
+      throw fail("Cross-origin mutation rejected", 403);
     const { email, password } = z
-      .object({ email: z.email(), password: z.string() })
+      .object({ email: z.string().trim().pipe(z.email()), password: z.string().min(1) })
       .parse(req.body);
     const u = (await query("SELECT * FROM users WHERE email=$1", [email]))[0];
     if (
@@ -84,7 +92,17 @@ app.post(
     )
       throw fail("Email or password is incorrect", 401);
     await session(res, u.id);
+    if (form) {
+      res.redirect(303, "/");
+      return;
+    }
     res.json({ ok: true });
+    } catch (error: any) {
+      if (!form) throw error;
+      const code = error instanceof z.ZodError ? "fields" :
+        error.status === 401 ? "credentials" : "unavailable";
+      res.redirect(303, `/?loginError=${code}`);
+    }
   },
 );
 app.post("/api/auth/demo", async (req, res) => {

@@ -1,5 +1,18 @@
 import { test, expect } from "@playwright/test";
 
+test("missing session cookie gives an explanation instead of a silent loop", async ({ page }) => {
+  await page.goto("/api/auth/confirm");
+  await expect(page.getByRole("alert")).toContainText("Your browser blocked the login session");
+  await expect(page.getByRole("link", { name: "Open app in a new tab" })).toBeVisible();
+});
+
+test("cross-origin sign-in is rejected", async ({ request }) => {
+  const response = await request.post("/api/auth/demo", {
+    headers: { Origin: "https://untrusted.example" },
+  });
+  expect(response.status()).toBe(403);
+});
+
 test("empty credentials display an explanation instead of silently blocking", async ({ page }) => {
   await page.goto("/");
   await page.locator('input[name="email"]').fill("");

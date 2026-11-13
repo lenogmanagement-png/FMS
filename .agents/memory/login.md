@@ -25,3 +25,9 @@ Keep the primary credential button usable as a native browser form, not only a J
 **Why:** The user repeatedly reported that clicking “Sign in to your workspace” did nothing, and explicitly continued using that button after a separate demo button was offered. Native submission was verified with page scripts disabled after rendering; the exact cause in the user's browser remains unconfirmed.
 
 **How to apply:** Preserve the server's browser-form success/error redirects and credential validation alongside the JSON login API. Referrer policy must permit a same-origin POST Origin header: `no-referrer` produced `Origin: null` and failed the origin check in Chromium.
+
+Test embedded authentication with third-party cookie restrictions, not only a fresh browser context.
+
+**Why:** The user eventually identified Chrome Incognito and a reload back to login without an error. The old unpartitioned, SameSite=Lax settings reproduced session loss in an embedded preview. HTTPS partitioned cookies passed restricted-cookie tests. Earlier successful default Chromium tests did not represent this condition.
+
+**How to apply:** Preserve HTTPS Secure/HttpOnly partitioned sessions, same-origin checks on authentication mutations, and a post-login session check with a visible fallback to a separate tab. Match cookie attributes when logging out. Do not assume “incognito context” alone enables Chrome's default third-party cookie restrictions in automation.

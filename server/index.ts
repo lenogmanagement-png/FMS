@@ -47,6 +47,27 @@ const demo =
   (!prod && process.env.DEMO_MODE !== "false");
 const fail = (message: string, status = 400) =>
   Object.assign(new Error(message), { status });
+app.use("/api", (req, _res, next) => {
+  if (!["GET", "HEAD", "OPTIONS"].includes(req.method) && req.headers.origin) {
+    try {
+      if (new URL(req.headers.origin).host !== req.headers.host)
+        return next(fail("Cross-origin mutation rejected", 403));
+    } catch {
+      return next(fail("Cross-origin mutation rejected", 403));
+    }
+  }
+  next();
+});
+function sessionCookieOptions(req: express.Request): express.CookieOptions {
+  const secure = req.secure || prod;
+  return {
+    httpOnly: true,
+    secure,
+    sameSite: secure ? "none" : "lax",
+    partitioned: secure,
+    path: "/",
+  };
+}
 const dateString = z.iso.date();
 const amount = z.union([z.string(), z.number()]).transform((v) => {
   try {
@@ -64,9 +85,7 @@ async function session(res: express.Response, uid: number) {
     [crypto.createHash("sha256").update(token).digest("hex"), uid],
   );
   res.cookie("lfms_session", token, {
-    httpOnly: true,
-    sameSite: "lax",
-    secure: prod,
+    ...sessionCookieOptions(res.req),
     maxAge: 43200000,
   });
 }
@@ -93,7 +112,7 @@ app.post(
       throw fail("Email or password is incorrect", 401);
     await session(res, u.id);
     if (form) {
-      res.redirect(303, "/");
+      res.redirect(303, "/api/auth/confirm");
       return;
     }
     res.json({ ok: true });
@@ -113,6 +132,15 @@ app.post("/api/auth/demo", async (req, res) => {
   if (!u) throw fail("Demo account unavailable", 404);
   await session(res, u.id);
   res.json({ ok: true });
+});
+app.get("/api/auth/confirm", async (req, res) => {
+  const token = req.cookies.lfms_session;
+  const sessions = token ? await query(
+    "SELECT s.user_id FROM sessions s JOIN users u ON u.id=s.user_id WHERE token_hash=$1 AND expires_at>now() AND ($2 OR NOT u.is_demo)",
+    [crypto.createHash("sha256").update(token).digest("hex"), demo],
+  ) : [];
+  res.setHeader("Cache-Control", "no-store");
+  res.redirect(303, sessions.length ? "/" : "/?loginError=cookies");
 });
 app.use("/api", async (req: any, res, next) => {
   try {
@@ -147,7 +175,7 @@ app.post("/api/auth/logout", async (req, res) => {
     await query("DELETE FROM sessions WHERE token_hash=$1", [
       crypto.createHash("sha256").update(t).digest("hex"),
     ]);
-  res.clearCookie("lfms_session");
+  res.clearCookie("lfms_session", sessionCookieOptions(req));
   res.json({ ok: true });
 });
 const management = (u: any) => ["director", "admin"].includes(u.role);

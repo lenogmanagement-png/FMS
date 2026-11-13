@@ -296,6 +296,7 @@ function App() {
     [loginError, setLoginError] = useState(() => {
       const code = new URLSearchParams(window.location.search).get("loginError");
       return code === "fields" ? "Enter a valid email address and password." :
+        code === "cookies" ? "Your browser blocked the login session. Open this app in a new tab and sign in there." :
         code === "credentials" ? "Email or password is incorrect" :
         code ? "Unable to sign in. Please try again." : "";
     }),
@@ -726,6 +727,9 @@ function App() {
               />
             </Field>
             {loginError && <p role="alert">{loginError}</p>}
+            {loginError && (
+              <a href="/" target="_blank" rel="noopener noreferrer">Open app in a new tab</a>
+            )}
             <button className="btn primary" type="submit" disabled={logging}>
               {logging ? "Connecting…" : "Sign in to your workspace"}
               <ArrowRight size={16} />

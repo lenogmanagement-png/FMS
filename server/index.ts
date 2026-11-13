@@ -1432,3 +1432,26 @@ const port = Number(process.env.PORT ?? 5000);
 httpServer.listen(port, "0.0.0.0", () =>
   console.log(`LFMS listening on ${port}. Demo mode: ${demo}`),
 );
+// Recover preview tabs that retained the internal port in their public URL.
+// Keep the normal app and its WebSocket on the existing primary port.
+if (!prod) {
+  createHttpServer((req, res) => {
+    const host = (req.headers.host ?? "").split(":")[0];
+    if (!host.endsWith(".replit.dev")) {
+      res.writeHead(400);
+      res.end("Open the application's public preview address.");
+      return;
+    }
+    const target = new URL(`https://${host}/`);
+    const requested = new URL(req.url ?? "/", target);
+    target.pathname = requested.pathname;
+    target.search = requested.search;
+    res.writeHead(302, {
+      Location: target.href,
+      "Cache-Control": "no-store",
+    });
+    res.end();
+  }).listen(3001, "0.0.0.0", () =>
+    console.log("Preview address recovery listening on 3001"),
+  );
+}

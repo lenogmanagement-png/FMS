@@ -8,7 +8,8 @@ test.use({
   },
 });
 
-test("embedded public preview connects and signs in", async ({ page }) => {
+for (const port of ["", ":5000"]) {
+test(`embedded public preview ${port || "default"} connects and signs in`, async ({ page }) => {
   test.skip(!process.env.REPLIT_DEV_DOMAIN, "Requires the development preview");
   const errors: string[] = [];
   const messages: string[] = [];
@@ -19,7 +20,7 @@ test("embedded public preview connects and signs in", async ({ page }) => {
   await page.route("https://replit.com/local-preview-test", (route) =>
     route.fulfill({
       contentType: "text/html",
-      body: `<iframe src="https://${process.env.REPLIT_DEV_DOMAIN}" width="1200" height="900"></iframe>`,
+      body: `<iframe src="https://${process.env.REPLIT_DEV_DOMAIN}${port}" width="1200" height="900"></iframe>`,
     }),
   );
   await page.goto("https://replit.com/local-preview-test");
@@ -29,3 +30,4 @@ test("embedded public preview connects and signs in", async ({ page }) => {
   await expect.poll(() => messages.includes("[vite] connected.")).toBe(true);
   expect(errors).toEqual([]);
 });
+}

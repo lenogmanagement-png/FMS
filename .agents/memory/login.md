@@ -13,3 +13,9 @@ Do not assume modern browser convenience APIs are available in the user's previe
 **Why:** Simulating a browser without the newer timeout API reproduced an indefinite “Connecting…” state, even though normal Chromium tests had passed. The user's actual browser capabilities were not observed.
 
 **How to apply:** Include older-browser capability tests for sign-in and verify through the public preview URL, not only localhost.
+
+Treat the embedded public preview as a separate authentication test environment.
+
+**Why:** Direct login tests passed while the user's preview logs still showed a failed development WebSocket connection. Localhost-only verification missed that failure.
+
+**How to apply:** Verify both the preview connection and successful sign-in within an allowed parent frame before claiming a preview login report is resolved. A passing test does not establish that the user's existing browser tab has recovered.

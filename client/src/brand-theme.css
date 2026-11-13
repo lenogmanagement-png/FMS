@@ -177,6 +177,30 @@ main {
 .app-shell:not(.sidebar-collapsed) .nav-item.nav-subitem {
   padding-left: 24px;
 }
+.company-report-tabs {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 16px;
+  border-bottom: 1px solid var(--border);
+}
+.company-report-tabs [role="tab"] {
+  flex: 0 0 auto;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.company-report-tabs [aria-selected="true"] {
+  background: var(--lf-primary);
+  color: #fff;
+}
+.company-report-tabs [role="tab"]:focus-visible {
+  outline: 2px solid var(--lf-primary);
+  outline-offset: 2px;
+}
 .nav-item > span:not(.nav-count):not(.active-dot) {
   flex: 1;
 }

@@ -78,6 +78,7 @@ import {
 } from "recharts";
 import "./style.css";
 import "./brand-theme.css";
+import { CompanyReportTabs } from "./CompanyReportTabs";
 import Decimal from "decimal.js";
 const qc = new QueryClient({
   defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } },
@@ -1201,11 +1202,22 @@ function App() {
           )}
           {page === "companies" && (
             <section className="panel" aria-label="Companies workspace">
-              <div className="empty-state">
-                <Building2 size={30} />
-                <strong>Company management</strong>
-                <p>This sub-module is ready for your company management requirements.</p>
+              <div className="panel-heading">
+                <div><h2>Companies</h2><p>All active companies you have access to.</p></div>
+                {["director", "admin"].includes(me.data.user.role) && (
+                  <button className="btn primary" onClick={() => openCreate("company")}><Plus size={14} />Create company</button>
+                )}
               </div>
+              {companiesQ.isPending ? <p role="status">Loading companies…</p> :
+                companiesQ.isError ? <p role="alert">Unable to load companies. <button className="btn" onClick={() => companiesQ.refetch()}>Retry</button></p> :
+                <DataTable rows={companies} noPagination empty="No companies created yet" columns={[
+                  { key: "code", label: "Code" },
+                  { key: "name", label: "Registered company name" },
+                  { key: "short_name", label: "Short name" },
+                  { key: "ssm", label: "Registration number", render: (c: any) => c.ssm || "—" },
+                  { key: "year_end", label: "Financial year end" },
+                  { key: "active", label: "Status", render: () => "Active" },
+                ]} />}
             </section>
           )}
           {page === "finance" && (
@@ -1238,22 +1250,18 @@ function App() {
           )}
           {page === "profit-loss" && (
             <section className="panel" aria-label="Profit and Loss workspace">
-              <div className="empty-state">
-                <TrendingUp size={30} />
-                <strong>No reports configured yet</strong>
-                <p>This sub-module is ready for your profit and loss reporting requirements.</p>
-                <button className="btn" onClick={() => go("finance")}>Back to Finance</button>
-              </div>
+              {companiesQ.isPending ? <p role="status">Loading companies…</p> :
+                companiesQ.isError ? <p role="alert">Unable to load company tabs.</p> :
+                <CompanyReportTabs companies={companies} selected={company} onSelect={setCompany} report="Profit and Loss" />}
+              <button className="btn" onClick={() => go("finance")}>Back to Finance</button>
             </section>
           )}
           {page === "balance-sheet" && (
             <section className="panel" aria-label="Balance Sheet workspace">
-              <div className="empty-state">
-                <Landmark size={30} />
-                <strong>No reports configured yet</strong>
-                <p>This sub-module is ready for your balance sheet reporting requirements.</p>
-                <button className="btn" onClick={() => go("finance")}>Back to Finance</button>
-              </div>
+              {companiesQ.isPending ? <p role="status">Loading companies…</p> :
+                companiesQ.isError ? <p role="alert">Unable to load company tabs.</p> :
+                <CompanyReportTabs companies={companies} selected={company} onSelect={setCompany} report="Balance Sheet" />}
+              <button className="btn" onClick={() => go("finance")}>Back to Finance</button>
             </section>
           )}
           {page === "dashboard" && (
@@ -3347,6 +3355,11 @@ function App() {
           resourceModule={resourceModule}
           notify={notify}
           refresh={refresh}
+          onCompanyCreated={(created: any) => {
+            queryClient.setQueryData(["companies", me.data.user.id], (previous: any[] = []) =>
+              [...previous.filter(c => c.id !== created.id), created]);
+            setCompany(String(created.id));
+          }}
           report={report}
           exportReport={exportReport}
           year={year}
@@ -3708,6 +3721,7 @@ function Modal({
   resourceModule,
   notify,
   refresh,
+  onCompanyCreated,
   report,
   exportReport,
   year,
@@ -3936,11 +3950,12 @@ function Modal({
         return;
       }
       if (url) {
-        await api(
+        const saved = await api(
           url + "?" + (kind === "company-edit" ? `company=${r.id}` : scope),
           method,
           body,
         );
+        if (kind === "company") onCompanyCreated(saved);
         refresh();
         notify(
           kind === "payment"

@@ -1,0 +1,1 @@
+CREATE TABLE import_record_references(id serial PRIMARY KEY,batch_id int NOT NULL REFERENCES import_batches,company_id int NOT NULL REFERENCES companies,entity text NOT NULL CHECK(entity IN ('counterparties','projects','accounts','documents')),record_id int NOT NULL);

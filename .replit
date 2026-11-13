@@ -1,0 +1,27 @@
+modules = ["nodejs-20"]
+run = "npm run dev"
+
+[deployment]
+run = ["sh", "-c", "npm run start"]
+build = ["sh", "-c", "npm run build"]
+
+[[ports]]
+localPort = 5000
+externalPort = 80
+
+[[ports]]
+localPort = 24678
+externalPort = 3000
+
+[workflows]
+runButton = "Run LFMS"
+
+[[workflows.workflow]]
+name = "Run LFMS"
+mode = "sequential"
+author = "agent"
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
+args = "npm run dev"
+waitForPort = 5000

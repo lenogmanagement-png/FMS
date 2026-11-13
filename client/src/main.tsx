@@ -166,12 +166,14 @@ const nav = [
   {
     title: "WORKSPACE",
     items: [
+      ["companies", "Companies", Building2],
       ["master", "Master Data", Database],
       ["admin", "System Administration", Settings],
     ],
   },
 ];
 const titles: Record<string, [string, string]> = {
+  companies: ["Companies", "Your company management workspace."],
   finance: ["Finance", "Your dedicated finance workspace."],
   consolidated: ["Consolidated Financials", "Finance · Consolidated Financials"],
   "profit-loss": ["Profit and Loss", "Finance · Profit and Loss"],
@@ -1046,7 +1048,7 @@ function App() {
               <h1>{titles[page][0]}</h1>
               <p>{titles[page][1]}</p>
             </div>
-            {!["finance", "consolidated", "profit-loss", "balance-sheet"].includes(page) && <div className="heading-actions">
+            {!["finance", "consolidated", "profit-loss", "balance-sheet", "companies"].includes(page) && <div className="heading-actions">
               {["master", "opex"].includes(page) && canWrite && (
                 <button
                   className="btn"
@@ -1196,6 +1198,15 @@ function App() {
             <div className="banner warning">
               {(dash.error as Error).message}
             </div>
+          )}
+          {page === "companies" && (
+            <section className="panel" aria-label="Companies workspace">
+              <div className="empty-state">
+                <Building2 size={30} />
+                <strong>Company management</strong>
+                <p>This sub-module is ready for your company management requirements.</p>
+              </div>
+            </section>
           )}
           {page === "finance" && (
             <section className="panel" aria-label="Finance workspace">

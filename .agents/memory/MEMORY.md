@@ -1,0 +1,1 @@
+- [Explicit demo sign-in](login.md) — Keep sign-in user-initiated, bounded by a timeout, and failures visible.

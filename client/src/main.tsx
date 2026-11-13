@@ -82,9 +82,10 @@ import Decimal from "decimal.js";
 const qc = new QueryClient({
   defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } },
 });
-async function api(url: string, method = "GET", body?: any) {
+async function api(url: string, method = "GET", body?: any, signal?: AbortSignal) {
   const r = await fetch(url, {
     method,
+    signal,
     headers:
       body instanceof FormData ? {} : { "Content-Type": "application/json" },
     body:
@@ -292,6 +293,7 @@ function App() {
     [detail, setDetail] = useState<any>(null),
     [mobile, setMobile] = useState(false),
     [logging, setLogging] = useState(false),
+    [loginError, setLoginError] = useState(""),
     [masterTab, setMasterTab] = useState("customers"),
     [report, setReport] = useState("Profit & Loss Statement");
   const config = useQuery({
@@ -414,20 +416,6 @@ function App() {
     queryFn: () => api("/api/periods?" + scope),
     enabled: !!me.data && page === "admin" && company !== "all",
   });
-  useEffect(() => {
-    if (
-      me.error &&
-      config.data?.demo &&
-      !logging &&
-      !sessionStorage.getItem("lfmsLoggedOut")
-    ) {
-      setLogging(true);
-      api("/api/auth/demo", "POST")
-        .then(() => queryClient.invalidateQueries({ queryKey: ["me"] }))
-        .catch(() => {})
-        .finally(() => setLogging(false));
-    }
-  }, [me.error, config.data]);
   useEffect(() => {
     if (docsQ.data)
       setDetail((previous: any) =>
@@ -688,16 +676,27 @@ function App() {
           <form
             onSubmit={async (e) => {
               e.preventDefault();
+              if (logging) return;
               const f = new FormData(e.currentTarget);
+              setLogging(true);
+              setLoginError("");
+              const signal = AbortSignal.timeout(15000);
               try {
                 await api("/api/auth/login", "POST", {
                   email: f.get("email"),
                   password: f.get("password"),
-                });
+                }, signal);
+                const authenticated = await api("/api/me", "GET", undefined, signal);
                 sessionStorage.removeItem("lfmsLoggedOut");
-                refresh();
+                queryClient.setQueryData(["me"], authenticated);
               } catch (e: any) {
-                notify(e.message, true);
+                setLoginError(
+                  signal.aborted
+                    ? "Sign-in timed out. Please try again."
+                    : e.message || "Unable to sign in. Please try again.",
+                );
+              } finally {
+                setLogging(false);
               }
             }}
           >
@@ -717,7 +716,8 @@ function App() {
                 required
               />
             </Field>
-            <button className="btn primary" type="submit">
+            {loginError && <p role="alert">{loginError}</p>}
+            <button className="btn primary" type="submit" disabled={logging}>
               {logging ? "Connecting…" : "Sign in to your workspace"}
               <ArrowRight size={16} />
             </button>

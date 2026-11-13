@@ -1,0 +1,32 @@
+import { test, expect } from "@playwright/test";
+
+test("manual sign-in opens the management dashboard", async ({ page }) => {
+  await page.goto("/");
+  const submit = page.getByRole("button", { name: "Sign in to your workspace" });
+  await expect(submit).toBeEnabled();
+  await submit.click();
+  await expect(page.locator("h1")).toHaveText("Executive Dashboard");
+  await expect(page.getByRole("button", { name: "System Administration", exact: true })).toBeVisible();
+});
+
+test("incorrect credentials show an error and permit retry", async ({ page }) => {
+  await page.goto("/");
+  await page.locator('input[name="password"]').fill("incorrect-password");
+  await page.getByRole("button", { name: "Sign in to your workspace" }).click();
+  await expect(page.getByRole("alert")).toHaveText("Email or password is incorrect");
+  await expect(page.getByRole("button", { name: "Sign in to your workspace" })).toBeEnabled();
+});
+
+test("stalled sign-in times out and permits retry", async ({ page }) => {
+  await page.route("**/api/auth/login", async () => {
+    // Deliberately leave the request pending to simulate a stalled connection.
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Sign in to your workspace" }).click();
+  await expect(page.getByRole("button", { name: "Connecting…" })).toBeDisabled();
+  await expect(page.getByRole("alert")).toHaveText(
+    "Sign-in timed out. Please try again.",
+    { timeout: 20000 },
+  );
+  await expect(page.getByRole("button", { name: "Sign in to your workspace" })).toBeEnabled();
+});

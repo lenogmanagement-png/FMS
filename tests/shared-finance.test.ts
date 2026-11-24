@@ -104,6 +104,7 @@ describe("Total Sales", () => {
     await post(2, "other company", "2026-01-01", "980-1000", "777");
     const report = await loadMonthlyProfitLoss(db, 1, 2026);
     expect(report.salesTotals).toEqual(["128.00", "5.00", ...Array(10).fill("0.00")]);
+    expect(report.salesAndAdjustmentsTotals).toEqual(["1128.00", "5.00", ...Array(10).fill("0.00")]);
     expect(report.accounts["980-0000"][0]).toBe("128.00");
     expect(report.accounts["980-1000"][0]).toBe("118.00");
     expect(report.accounts["980-1100"][0]).toBe("20.00");
@@ -111,6 +112,19 @@ describe("Total Sales", () => {
     expect((await loadMonthlyProfitLoss(db, 1, 2025)).salesTotals[0]).toBe("50.00");
   });
   it("handles fractional amounts exactly and produces zero for empty Sales", () => {
+    const combined = buildMonthlyProfitLoss([
+      { code: "sale", parent_code: null, category_id: 7 },
+      { code: "adjustment", parent_code: null, category_id: 8 },
+      { code: "other", parent_code: null, category_id: 10 },
+    ], [
+      { code: "sale", month: 1, amount: "100.20" },
+      { code: "adjustment", month: 1, amount: "-10.10" },
+      { code: "sale", month: 2, amount: "0.10" },
+      { code: "adjustment", month: 2, amount: "0.20" },
+      { code: "other", month: 1, amount: "999" },
+    ]);
+    expect(combined.salesAndAdjustmentsTotals).toEqual(["90.10", "0.30", ...Array(10).fill("0.00")]);
+    expect(buildMonthlyProfitLoss([], []).salesAndAdjustmentsTotals).toEqual(Array(12).fill("0.00"));
     expect(buildMonthlyProfitLoss([], []).salesTotals).toEqual(Array(12).fill("0.00"));
     const result = buildMonthlyProfitLoss([{ code: "1", parent_code: null, category_id: 7 }],
       [{ code: "1", month: 1, amount: "0.1" }, { code: "1", month: 1, amount: "0.2" }]);
@@ -155,6 +169,9 @@ describe("Total Sales", () => {
     expect(report.accounts["602-2000"]).toEqual(["0.00", "0.00", "35.00", ...Array(9).fill("0.00")]);
     expect(report.accounts["602-2100"][2]).toBe("25.00");
     expect(report.accounts["602-0000"][2]).toBe("1035.00");
+    expect(report.costOfGoodsSoldTotals).toEqual(["0.00", "0.00", "1035.00", ...Array(9).fill("0.00")]);
+    expect((await loadMonthlyProfitLoss(db, 2, 2026)).costOfGoodsSoldTotals).toEqual(Array(12).fill("0.00"));
+    expect((await loadMonthlyProfitLoss(db, 1, 2025)).costOfGoodsSoldTotals).toEqual(Array(12).fill("0.00"));
     expect((await loadMonthlyProfitLoss(db, 2, 2026)).accounts["602-2000"][2]).toBe("0.00");
     expect((await loadMonthlyProfitLoss(db, 1, 2025)).accounts["602-2000"][2]).toBe("0.00");
   });

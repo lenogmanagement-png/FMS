@@ -32,6 +32,12 @@ Profit and Loss includes “Total Sales” after Sales and “Total Sales Adjust
 
 **How to apply:** Sum each category's direct postings once, including postings directly to parents. Keep Sales and Sales Adjustment separate, preserve amount signs, and retain each subtotal when its category is collapsed.
 
+Show “TOTAL SALES AND ADJUSTMENTS” immediately below “Total Sales Adjustment”, calculated as Total Sales + Total Sales Adjustment.
+
+**Why:** The user explicitly specified this combined total and formula.
+
+**How to apply:** Add the signed monthly totals for the same company and year; negative adjustments reduce sales, not increase them.
+
 Profit and Loss must show a total for every parent account, including nested parents, not only the individually requested Operations and Trading subtotals.
 
 **Why:** The user expanded the requirement to all parent accounts, summing their child account values.

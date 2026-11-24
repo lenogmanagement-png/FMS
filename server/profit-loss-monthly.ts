@@ -37,10 +37,14 @@ export function buildMonthlyProfitLoss(accounts: ReportAccount[], amounts: Amoun
       own.get(account.code)!.forEach((value, month) => { totals[month] = totals[month].plus(value); });
     return totals.map(money);
   }
+  const salesTotals = categoryTotals(7);
+  const salesAdjustmentTotals = categoryTotals(8);
   return {
     accounts: Object.fromEntries(accounts.map(a => [a.code, rollup(a.code, new Set()).map(money)])),
-    salesTotals: categoryTotals(7),
-    salesAdjustmentTotals: categoryTotals(8),
+    salesTotals,
+    salesAdjustmentTotals,
+    costOfGoodsSoldTotals: categoryTotals(9),
+    salesAndAdjustmentsTotals: salesTotals.map((value, month) => money(new Decimal(value).plus(salesAdjustmentTotals[month]))),
   };
 }
 

@@ -17,7 +17,7 @@ export function GroupedAccountsTable({ accounts, categories, filter, search, can
   tableLabel?: string;
   monthlyYear?: number;
   showAccountDescription?: boolean;
-  monthlyValues?: { accounts: Record<string, string[]>; salesTotals: string[]; salesAdjustmentTotals: string[] };
+  monthlyValues?: { accounts: Record<string, string[]>; salesTotals: string[]; salesAdjustmentTotals: string[]; salesAndAdjustmentsTotals: string[]; costOfGoodsSoldTotals: string[] };
   accountSubtotalLabels?: Record<string, string>;
   showParentSubtotals?: boolean;
 }) {
@@ -70,6 +70,8 @@ export function GroupedAccountsTable({ accounts, categories, filter, search, can
           subtotalsAfter.set(lastId, [{ code: account.code, depth, label }, ...(subtotalsAfter.get(lastId) ?? [])]);
         });
         return <tbody key={category.id ?? "uncategorized"} aria-label={category.name}>
+          {monthlyValues && months.length > 0 && category.name === "Cost of Goods Sold" &&
+            <tr className="account-section-spacer" aria-hidden="true"><td colSpan={14 + (canEdit ? 1 : 0)} /></tr>}
           <tr className="account-category-row">
             <th scope="rowgroup" colSpan={months.length ? 2 : 4}>
               <button className="account-category-toggle" type="button"
@@ -80,7 +82,7 @@ export function GroupedAccountsTable({ accounts, categories, filter, search, can
                 <span>{category.name} <small>({rows.length})</small></span>
               </button>
             </th>
-            {monthlyCells()}
+            {months.map(month => <td key={month} className="account-month-cell" />)}
             {canEdit && <td><button className="btn" type="button"
               aria-label={`Add account under ${category.name}`}
               onClick={() => {
@@ -137,6 +139,14 @@ export function GroupedAccountsTable({ accounts, categories, filter, search, can
           {monthlyValues && months.length > 0 && category.name === "Sales Adjustment" && <tr className="account-subtotal-row">
             <th scope="row" colSpan={2}>Total Sales Adjustment</th>
             {monthlyCells(monthlyValues.salesAdjustmentTotals)}
+          </tr>}
+          {monthlyValues && months.length > 0 && category.name === "Sales Adjustment" && <tr className="account-subtotal-row account-combined-total-row">
+            <th scope="row" colSpan={2}>TOTAL SALES AND ADJUSTMENTS</th>
+            {monthlyCells(monthlyValues.salesAndAdjustmentsTotals)}
+          </tr>}
+          {monthlyValues && months.length > 0 && category.name === "Cost of Goods Sold" && <tr className="account-subtotal-row" data-category-total="cost-of-goods-sold">
+            <th scope="row" colSpan={2}>TOTAL COST OF GOODS SOLD</th>
+            {monthlyCells(monthlyValues.costOfGoodsSoldTotals)}
           </tr>}
         </tbody>;
       })}

@@ -25,8 +25,16 @@ test("shared reports show a company-specific Total Sales row and all-company res
       await expect(sales.locator(".account-subtotal-row .account-month-cell")).toHaveText(data.salesTotals.map((v: string) =>
         Number(v).toLocaleString("en-MY", { minimumFractionDigits: 2, maximumFractionDigits: 2 })));
       const adjustments = table.locator('tbody[aria-label="Sales Adjustment"]');
-      await expect(adjustments.locator("tr").last().getByRole("rowheader")).toHaveText("Total Sales Adjustment");
-      await expect(adjustments.locator(".account-subtotal-row .account-month-cell")).toHaveText(data.salesAdjustmentTotals.map((v: string) =>
+      const costTotal = table.locator('tbody[aria-label="Cost of Goods Sold"] tr').last();
+      await expect(costTotal.getByRole("rowheader")).toHaveText("TOTAL COST OF GOODS SOLD");
+      await expect(costTotal.locator(".account-month-cell")).toHaveText(data.costOfGoodsSoldTotals.map((v: string) =>
+        Number(v).toLocaleString("en-MY", { minimumFractionDigits: 2, maximumFractionDigits: 2 })));
+      const combined = adjustments.locator("tr").last();
+      await expect(combined.getByRole("rowheader")).toHaveText("TOTAL SALES AND ADJUSTMENTS");
+      expect(await combined.evaluate(el => el.previousElementSibling?.querySelector("th")?.textContent)).toBe("Total Sales Adjustment");
+      await expect(combined.locator(".account-month-cell")).toHaveText(data.salesAndAdjustmentsTotals.map((v: string) =>
+        Number(v).toLocaleString("en-MY", { minimumFractionDigits: 2, maximumFractionDigits: 2 })));
+      await expect(adjustments.locator(".account-subtotal-row:not(.account-combined-total-row) .account-month-cell")).toHaveText(data.salesAdjustmentTotals.map((v: string) =>
         Number(v).toLocaleString("en-MY", { minimumFractionDigits: 2, maximumFractionDigits: 2 })));
     }
   }
@@ -37,6 +45,7 @@ test("shared reports show a company-specific Total Sales row and all-company res
   await expect(sales.locator("[data-account-code]").first()).toBeVisible();
   const adjustments = table.locator('tbody[aria-label="Sales Adjustment"]');
   await adjustments.getByRole("button", { name: "Collapse Sales Adjustment", exact: true }).click();
+  await expect(adjustments.getByRole("rowheader", { name: "TOTAL SALES AND ADJUSTMENTS", exact: true })).toBeVisible();
   await expect(adjustments.locator("[data-account-code]")).toHaveCount(0);
   await expect(adjustments.getByRole("rowheader", { name: "Total Sales Adjustment", exact: true })).toBeVisible();
   await adjustments.getByRole("button", { name: "Expand Sales Adjustment", exact: true }).click();
@@ -108,6 +117,11 @@ test("shared reports show a company-specific Total Sales row and all-company res
   await table.getByRole("button", { name: "Expand account 602-2000", exact: true }).click();
   await expect(table.locator('[data-account-code="602-2100"]')).toBeVisible();
   await expect(table.locator('[data-subtotal-for="603-1000"]')).toHaveCount(1);
+  const costs = table.locator('tbody[aria-label="Cost of Goods Sold"]');
+  await costs.getByRole("button", { name: "Collapse Cost of Goods Sold", exact: true }).click();
+  await expect(costs.locator("[data-account-code]")).toHaveCount(0);
+  await expect(costs.getByRole("rowheader", { name: "TOTAL COST OF GOODS SOLD", exact: true })).toBeVisible();
+  await costs.getByRole("button", { name: "Expand Cost of Goods Sold", exact: true }).click();
   await machinery.scrollIntoViewIfNeeded();
   await page.screenshot({ path: "test-results/shared-total-sales.png" });
   await page.locator("nav").getByRole("button", { name: "Chart of Accounts", exact: true }).click();

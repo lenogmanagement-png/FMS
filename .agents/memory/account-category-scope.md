@@ -13,3 +13,15 @@ Categories must appear as heading rows in the Chart of Accounts table, with acco
 **Why:** The user explicitly corrected the column-based presentation.
 
 **How to apply:** Preserve category grouping and preselect the category when creating an account from a category row. Category selection in an account form may still be used to assign or move accounts.
+
+For workbook imports, “Account Type” means the user's category, not the accounting engine's asset/liability/equity/revenue/cost/expense classification.
+
+**Why:** The user explicitly requests distribution by that column and review before import. Treating it as the engine type rejects valid category names.
+
+**How to apply:** Preserve account codes and parent links, show category and ledger classification separately in preview, and save only after confirmation. Do not turn category headings into accounts unless they are actual coded account rows in the uploaded file.
+
+Preserve foreign-currency labels as account metadata without implying foreign-exchange accounting.
+
+**Why:** The supplied workbook contains foreign-currency accounts, while this project calculates its ledger in MYR. Converting amounts or introducing FX behavior would require separate requirements.
+
+**How to apply:** Display this limitation in the import preview; never silently discard currency labels or convert values.

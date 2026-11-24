@@ -178,6 +178,12 @@ main {
   padding-left: 24px;
 }
 .grouped-accounts-scroll { overflow-x: auto; }
+.modal.wide.account-import-dialog { width: min(1280px, 94vw); max-width: 94vw; max-height: 90vh; display: flex; flex-direction: column; }
+.account-import-body { padding: 16px 24px; overflow-y: auto; }
+.account-import-preview { overflow: auto; max-height: 45vh; }
+.account-import-preview table { border-collapse: collapse; min-width: 1000px; width: 100%; }
+.account-import-preview th, .account-import-preview td { padding: 10px; border-bottom: 1px solid var(--border); text-align: left; }
+.account-import-preview .import-invalid { background: #a1282826; }
 .grouped-accounts { width: 100%; border-collapse: collapse; text-align: left; }
 .grouped-accounts th, .grouped-accounts td { padding: 12px 16px; border-bottom: 1px solid var(--border); }
 .grouped-accounts .account-category-row { background: color-mix(in srgb, var(--lf-primary) 12%, transparent); }

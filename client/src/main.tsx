@@ -80,6 +80,7 @@ import "./style.css";
 import "./brand-theme.css";
 import { CompanyReportTabs } from "./CompanyReportTabs";
 import { GroupedAccountsTable } from "./GroupedAccountsTable";
+import { AccountImportDialog } from "./AccountImportDialog";
 import Decimal from "decimal.js";
 const qc = new QueryClient({
   defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } },
@@ -319,6 +320,7 @@ function App() {
         code === "credentials" ? "Email or password is incorrect" :
         code ? "Unable to sign in. Please try again." : "";
     }),
+    [accountImportTarget, setAccountImportTarget] = useState<{ id: string; name: string } | null>(null),
     [selectedMasterTab, setMasterTab] = useState("customers"),
     [accountCategoryFilter, setAccountCategoryFilter] = useState("all"),
     [report, setReport] = useState("Profit & Loss Statement");
@@ -1061,6 +1063,11 @@ function App() {
               <p>{titles[page][1]}</p>
             </div>
             {!["finance", "consolidated", "profit-loss", "balance-sheet", "companies"].includes(page) && <div className="heading-actions">
+              {page === "chart-accounts" && canWrite && <button className="btn"
+                disabled={group || !current}
+                onClick={() => setAccountImportTarget({ id: company, name: current.name })}>
+                <Upload size={14} />Import accounts
+              </button>}
               {["master", "opex"].includes(page) && canWrite && (
                 <button
                   className="btn"
@@ -3326,6 +3333,16 @@ function App() {
           </div>
         </div>
       )}
+      {accountImportTarget && <AccountImportDialog
+        companyId={accountImportTarget.id} companyName={accountImportTarget.name}
+        onClose={() => setAccountImportTarget(null)}
+        onImported={result => {
+          refresh();
+          setAccountCategoryFilter("all");
+          setSearch("");
+          setAccountImportTarget(null);
+          notify(`${result.inserted} accounts imported; ${result.skipped} existing accounts skipped.`);
+        }} />}
       {modal && (
         <Modal
           modal={modal}

@@ -22,6 +22,7 @@ import { financialReport } from "./reports";
 import { operations } from "./operations";
 import { pdfReport, spreadsheetReport } from "./exports";
 import { imports } from "./imports";
+import { accountImports } from "./account-imports";
 const uploadRoot = process.env.UPLOAD_DIR ?? path.resolve("uploads");
 await fs.mkdir(uploadRoot, { recursive: true });
 const app = express();
@@ -307,7 +308,7 @@ app.post("/api/accounts", async (req: any, res) => {
   const [cid] = await access(req);
   const d = z
     .object({
-      code: z.string().regex(/^\d{4,8}$/),
+      code: z.string().regex(/^\d{3,8}(?:-\d{1,8})?$/),
       name: z.string().min(3),
       category_id: z.number().int().min(1).max(12).nullable().optional(),
       type: z.enum([
@@ -1438,6 +1439,7 @@ app.get("/api/documents/:id/pdf", async (req: any, res) => {
   p.end();
 });
 app.use("/api", operations({ access, writer, management, audit, fail }));
+app.use("/api", accountImports({ access, writer, fail, upload, uploadGuard }));
 app.use("/api", imports({ access, writer, audit, fail, upload, uploadGuard }));
 app.use("/api", (_req, res) =>
   res.status(404).json({ error: "API route not found" }),

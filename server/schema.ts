@@ -53,6 +53,7 @@ export const accounts = pgTable(
     name: text("name").notNull(),
     type: text("type").notNull(),
     categoryId: integer("category_id").references(() => accountCategories.id),
+    currency: text("currency").notNull().default("MYR"),
     parentCode: text("parent_code"),
     active: boolean("active").default(true),
   },

@@ -188,6 +188,8 @@ main {
 .grouped-accounts th, .grouped-accounts td { padding: 12px 16px; border-bottom: 1px solid var(--border); }
 .grouped-accounts .account-category-row { background: color-mix(in srgb, var(--lf-primary) 12%, transparent); }
 .grouped-accounts .account-category-row th { font-size: 14px; }
+.account-category-toggle { display: inline-flex; align-items: center; gap: 8px; background: none; border: 0; padding: 6px 0; color: inherit; font: inherit; font-weight: inherit; text-align: left; cursor: pointer; }
+.account-category-toggle:focus-visible { outline: 2px solid var(--lf-primary); outline-offset: 4px; border-radius: 3px; }
 .grouped-accounts .account-child-name { padding-left: 28px; }
 .grouped-accounts .account-category-empty { opacity: 0.7; font-size: 13px; }
 .company-report-tabs {

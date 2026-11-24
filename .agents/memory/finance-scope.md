@@ -32,6 +32,12 @@ Fiscal Year mode ignores and disables Financial Year selection and uses the sele
 
 **How to apply:** Use the fiscal year containing today's Malaysia date, show its actual date range and month labels, and retain this mode when switching companies. Turning it off restores the previously selected calendar year. Fiscal mode must not change the saved company year-end.
 
+In Companies, Financial Year End displays `mmm yyyy` using the current calendar year, not the fiscal ending year.
+
+**Why:** The user explicitly chose “Current calendar year” when asked which year to display.
+
+**How to apply:** This is display formatting only. Retain the saved annual day/month for editing and fiscal-period calculations, even when a company's current fiscal year ends in the following year.
+
 Profit and Loss has Expand/Collapse all and Include zero controls beside Financial year. Include zero starts checked.
 
 **Why:** The user asked to show/hide child accounts globally and optionally omit zero-value rows.

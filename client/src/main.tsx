@@ -83,6 +83,7 @@ import { GroupedAccountsTable } from "./GroupedAccountsTable";
 import { AccountImportDialog } from "./AccountImportDialog";
 import { AccountResetDialog } from "./AccountResetDialog";
 import { CompanyFiscalYearDialog } from "./CompanyFiscalYearDialog";
+import { formatCompanyYearEnd } from "./company-year-end";
 import { ProfitLossCategories, BalanceSheetCategories } from "./ProfitLossCategories";
 import Decimal from "decimal.js";
 const qc = new QueryClient({
@@ -1266,7 +1267,7 @@ function App() {
                   { key: "name", label: "Registered company name" },
                   { key: "short_name", label: "Short name" },
                   { key: "ssm", label: "Registration number", render: (c: any) => c.ssm || "—" },
-                  { key: "year_end", label: "Financial year end" },
+                  { key: "year_end", label: "Financial year end", render: (c: any) => formatCompanyYearEnd(c.year_end) },
                   { key: "active", label: "Status", render: (c: any) => c.active ? "Enabled" : "Disabled" },
                   { key: "actions", label: "Actions", render: (c: any) =>
                     ["director", "admin"].includes(me.data.user.role) ? <div className="account-row-actions">

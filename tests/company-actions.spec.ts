@@ -1,6 +1,7 @@
 import { test, expect } from "@playwright/test";
 
 test("Companies has rightmost Edit and Disable/Enable actions with persistent status", async ({ page, request }) => {
+  const calendarYear = new Intl.DateTimeFormat("en-GB", { year: "numeric", timeZone: "Asia/Kuala_Lumpur" }).format(new Date());
   await page.request.post("/api/auth/login", { data: { email: "director@lenog.demo", password: "LenogDemo2026!" } });
   const code = `E${Date.now().toString(36)}`.slice(0, 10).toUpperCase();
   let company = await (await page.request.post("/api/companies", {
@@ -36,13 +37,13 @@ test("Companies has rightmost Edit and Disable/Enable actions with persistent st
     await fiscal.getByLabel("Financial year-end month").selectOption("6");
     await expect(fiscal.getByLabel("Financial year-end day")).toHaveValue("30");
     await fiscal.getByRole("button", { name: "Cancel", exact: true }).click();
-    await expect(row.getByRole("cell", { name: "31/12", exact: true })).toBeVisible();
+    await expect(row.getByRole("cell", { name: `Dec ${calendarYear}`, exact: true })).toBeVisible();
     await row.getByRole("button", { name: "Fiscal Year", exact: true }).click();
     await fiscal.getByLabel("Financial year-end month").selectOption("6");
     await page.screenshot({ path: "test-results/company-fiscal-year.png" });
     await fiscal.getByRole("button", { name: "Save", exact: true }).click();
     await expect(fiscal).toHaveCount(0);
-    await expect(row.getByRole("cell", { name: "30/06", exact: true })).toBeVisible();
+    await expect(row.getByRole("cell", { name: `Jun ${calendarYear}`, exact: true })).toBeVisible();
     await page.reload();
     await page.locator("nav").getByRole("button", { name: "Companies", exact: true }).click();
     await row.getByRole("button", { name: "Fiscal Year", exact: true }).click();

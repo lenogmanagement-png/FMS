@@ -39,12 +39,27 @@ export function buildMonthlyProfitLoss(accounts: ReportAccount[], amounts: Amoun
   }
   const salesTotals = categoryTotals(7);
   const salesAdjustmentTotals = categoryTotals(8);
+  const costOfGoodsSoldTotals = categoryTotals(9);
+  const salesAndAdjustmentsTotals = salesTotals.map((value, month) => money(new Decimal(value).plus(salesAdjustmentTotals[month])));
+  const grossProfitTotals = salesAndAdjustmentsTotals.map((value, month) => money(new Decimal(value).minus(costOfGoodsSoldTotals[month])));
+  const otherIncomeTotals = categoryTotals(10);
+  const expenseTotals = categoryTotals(11);
+  const taxTotals = categoryTotals(12);
+  const netProfitBeforeTaxTotals = grossProfitTotals.map((value, month) =>
+    money(new Decimal(value).plus(otherIncomeTotals[month]).minus(expenseTotals[month])));
   return {
     accounts: Object.fromEntries(accounts.map(a => [a.code, rollup(a.code, new Set()).map(money)])),
     salesTotals,
     salesAdjustmentTotals,
-    costOfGoodsSoldTotals: categoryTotals(9),
-    salesAndAdjustmentsTotals: salesTotals.map((value, month) => money(new Decimal(value).plus(salesAdjustmentTotals[month]))),
+    costOfGoodsSoldTotals,
+    expenseTotals,
+    otherIncomeTotals,
+    taxTotals,
+    salesAndAdjustmentsTotals,
+    grossProfitTotals,
+    netProfitBeforeTaxTotals,
+    netProfitAfterTaxTotals: netProfitBeforeTaxTotals.map((value, month) =>
+      money(new Decimal(value).minus(taxTotals[month]))),
   };
 }
 

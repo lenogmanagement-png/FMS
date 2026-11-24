@@ -17,7 +17,7 @@ export function GroupedAccountsTable({ accounts, categories, filter, search, can
   tableLabel?: string;
   monthlyYear?: number;
   showAccountDescription?: boolean;
-  monthlyValues?: { accounts: Record<string, string[]>; salesTotals: string[]; salesAdjustmentTotals: string[]; salesAndAdjustmentsTotals: string[]; costOfGoodsSoldTotals: string[] };
+  monthlyValues?: { accounts: Record<string, string[]>; salesTotals: string[]; salesAdjustmentTotals: string[]; salesAndAdjustmentsTotals: string[]; costOfGoodsSoldTotals: string[]; expenseTotals: string[]; grossProfitTotals: string[]; netProfitBeforeTaxTotals: string[]; taxTotals: string[]; netProfitAfterTaxTotals: string[] };
   accountSubtotalLabels?: Record<string, string>;
   showParentSubtotals?: boolean;
 }) {
@@ -70,7 +70,7 @@ export function GroupedAccountsTable({ accounts, categories, filter, search, can
           subtotalsAfter.set(lastId, [{ code: account.code, depth, label }, ...(subtotalsAfter.get(lastId) ?? [])]);
         });
         return <tbody key={category.id ?? "uncategorized"} aria-label={category.name}>
-          {monthlyValues && months.length > 0 && category.name === "Cost of Goods Sold" &&
+          {monthlyValues && months.length > 0 && ["Cost of Goods Sold", "Other Income", "Expenses", "Tax"].includes(category.name) &&
             <tr className="account-section-spacer" aria-hidden="true"><td colSpan={14 + (canEdit ? 1 : 0)} /></tr>}
           <tr className="account-category-row">
             <th scope="rowgroup" colSpan={months.length ? 2 : 4}>
@@ -147,6 +147,26 @@ export function GroupedAccountsTable({ accounts, categories, filter, search, can
           {monthlyValues && months.length > 0 && category.name === "Cost of Goods Sold" && <tr className="account-subtotal-row" data-category-total="cost-of-goods-sold">
             <th scope="row" colSpan={2}>TOTAL COST OF GOODS SOLD</th>
             {monthlyCells(monthlyValues.costOfGoodsSoldTotals)}
+          </tr>}
+          {monthlyValues && months.length > 0 && category.name === "Cost of Goods Sold" && <tr className="account-subtotal-row" data-report-total="gross-profit">
+            <th scope="row" colSpan={2}>GROSS PROFIT</th>
+            {monthlyCells(monthlyValues.grossProfitTotals)}
+          </tr>}
+          {monthlyValues && months.length > 0 && category.name === "Expenses" && <tr className="account-subtotal-row" data-category-total="expenses">
+            <th scope="row" colSpan={2}>TOTAL EXPENSE</th>
+            {monthlyCells(monthlyValues.expenseTotals)}
+          </tr>}
+          {monthlyValues && months.length > 0 && category.name === "Expenses" && <tr className="account-subtotal-row" data-report-total="net-profit-before-tax">
+            <th scope="row" colSpan={2}>NET PROFIT BEFORE TAX</th>
+            {monthlyCells(monthlyValues.netProfitBeforeTaxTotals)}
+          </tr>}
+          {monthlyValues && months.length > 0 && category.name === "Tax" && <tr className="account-subtotal-row" data-category-total="tax">
+            <th scope="row" colSpan={2}>TOTAL TAX</th>
+            {monthlyCells(monthlyValues.taxTotals)}
+          </tr>}
+          {monthlyValues && months.length > 0 && category.name === "Tax" && <tr className="account-subtotal-row" data-report-total="net-profit-after-tax">
+            <th scope="row" colSpan={2}>NET PROFIT AFTER TAX</th>
+            {monthlyCells(monthlyValues.netProfitAfterTaxTotals)}
           </tr>}
         </tbody>;
       })}

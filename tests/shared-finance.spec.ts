@@ -25,7 +25,32 @@ test("shared reports show a company-specific Total Sales row and all-company res
       await expect(sales.locator(".account-subtotal-row .account-month-cell")).toHaveText(data.salesTotals.map((v: string) =>
         Number(v).toLocaleString("en-MY", { minimumFractionDigits: 2, maximumFractionDigits: 2 })));
       const adjustments = table.locator('tbody[aria-label="Sales Adjustment"]');
-      const costTotal = table.locator('tbody[aria-label="Cost of Goods Sold"] tr').last();
+      const taxTotal = table.locator('[data-category-total="tax"]');
+      const afterTax = table.locator('tbody[aria-label="Tax"] tr').last();
+      await expect(afterTax.getByRole("rowheader")).toHaveText("NET PROFIT AFTER TAX");
+      expect(await afterTax.evaluate(el => el.previousElementSibling?.getAttribute("data-category-total"))).toBe("tax");
+      await expect(afterTax.locator(".account-month-cell")).toHaveText(data.netProfitAfterTaxTotals.map((v: string) =>
+        Number(v).toLocaleString("en-MY", { minimumFractionDigits: 2, maximumFractionDigits: 2 })));
+      await expect(taxTotal.getByRole("rowheader")).toHaveText("TOTAL TAX");
+      await expect(taxTotal.locator(".account-month-cell")).toHaveText(data.taxTotals.map((v: string) =>
+        Number(v).toLocaleString("en-MY", { minimumFractionDigits: 2, maximumFractionDigits: 2 })));
+      const expenseTotal = table.locator('[data-category-total="expenses"]');
+      const beforeTax = table.locator('tbody[aria-label="Expenses"] tr').last();
+      await expect(beforeTax.getByRole("rowheader")).toHaveText("NET PROFIT BEFORE TAX");
+      expect(await beforeTax.evaluate(el => el.previousElementSibling?.getAttribute("data-category-total"))).toBe("expenses");
+      await expect(beforeTax.locator(".account-month-cell")).toHaveText(data.netProfitBeforeTaxTotals.map((v: string) =>
+        Number(v).toLocaleString("en-MY", { minimumFractionDigits: 2, maximumFractionDigits: 2 })));
+      await expect(table.locator('tbody[aria-label="Tax"] [data-report-total="net-profit-before-tax"]')).toHaveCount(0);
+      await expect(expenseTotal.getByRole("rowheader")).toHaveText("TOTAL EXPENSE");
+      expect(await expenseTotal.evaluate(el => el.previousElementSibling?.getAttribute("data-subtotal-for"))).toBe("909-0000");
+      await expect(expenseTotal.locator(".account-month-cell")).toHaveText(data.expenseTotals.map((v: string) =>
+        Number(v).toLocaleString("en-MY", { minimumFractionDigits: 2, maximumFractionDigits: 2 })));
+      const costTotal = table.locator('[data-category-total="cost-of-goods-sold"]');
+      const grossProfit = table.locator('tbody[aria-label="Cost of Goods Sold"] tr').last();
+      await expect(grossProfit.getByRole("rowheader")).toHaveText("GROSS PROFIT");
+      expect(await grossProfit.evaluate(el => el.previousElementSibling?.getAttribute("data-category-total"))).toBe("cost-of-goods-sold");
+      await expect(grossProfit.locator(".account-month-cell")).toHaveText(data.grossProfitTotals.map((v: string) =>
+        Number(v).toLocaleString("en-MY", { minimumFractionDigits: 2, maximumFractionDigits: 2 })));
       await expect(costTotal.getByRole("rowheader")).toHaveText("TOTAL COST OF GOODS SOLD");
       await expect(costTotal.locator(".account-month-cell")).toHaveText(data.costOfGoodsSoldTotals.map((v: string) =>
         Number(v).toLocaleString("en-MY", { minimumFractionDigits: 2, maximumFractionDigits: 2 })));
@@ -118,10 +143,29 @@ test("shared reports show a company-specific Total Sales row and all-company res
   await expect(table.locator('[data-account-code="602-2100"]')).toBeVisible();
   await expect(table.locator('[data-subtotal-for="603-1000"]')).toHaveCount(1);
   const costs = table.locator('tbody[aria-label="Cost of Goods Sold"]');
+  const tax = table.locator('tbody[aria-label="Tax"]');
+  await tax.getByRole("button", { name: "Collapse Tax", exact: true }).click();
+  await expect(tax.locator("[data-account-code]")).toHaveCount(0);
+  await expect(tax.getByRole("rowheader", { name: "TOTAL TAX", exact: true })).toBeVisible();
+  await expect(tax.getByRole("rowheader", { name: "NET PROFIT AFTER TAX", exact: true })).toBeVisible();
+  await tax.getByRole("button", { name: "Expand Tax", exact: true }).click();
+  await tax.locator('[data-report-total="net-profit-after-tax"]').scrollIntoViewIfNeeded();
+  await page.screenshot({ path: "test-results/net-profit-after-tax.png" });
+  const expenses = table.locator('tbody[aria-label="Expenses"]');
+  await expenses.getByRole("button", { name: "Collapse Expenses", exact: true }).click();
+  await expect(expenses.locator("[data-account-code]")).toHaveCount(0);
+  await expect(expenses.getByRole("rowheader", { name: "TOTAL EXPENSE", exact: true })).toBeVisible();
+  await expect(expenses.getByRole("rowheader", { name: "NET PROFIT BEFORE TAX", exact: true })).toBeVisible();
+  await expenses.getByRole("button", { name: "Expand Expenses", exact: true }).click();
+  await expenses.locator('[data-category-total="expenses"]').scrollIntoViewIfNeeded();
+  await page.screenshot({ path: "test-results/total-expense.png" });
   await costs.getByRole("button", { name: "Collapse Cost of Goods Sold", exact: true }).click();
   await expect(costs.locator("[data-account-code]")).toHaveCount(0);
   await expect(costs.getByRole("rowheader", { name: "TOTAL COST OF GOODS SOLD", exact: true })).toBeVisible();
+  await expect(costs.getByRole("rowheader", { name: "GROSS PROFIT", exact: true })).toBeVisible();
   await costs.getByRole("button", { name: "Expand Cost of Goods Sold", exact: true }).click();
+  await costs.locator('[data-report-total="gross-profit"]').scrollIntoViewIfNeeded();
+  await page.screenshot({ path: "test-results/gross-profit.png" });
   await machinery.scrollIntoViewIfNeeded();
   await page.screenshot({ path: "test-results/shared-total-sales.png" });
   await page.locator("nav").getByRole("button", { name: "Chart of Accounts", exact: true }).click();

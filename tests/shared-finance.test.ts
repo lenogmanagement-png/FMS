@@ -88,6 +88,83 @@ describe("universal Chart of Accounts", () => {
 });
 
 describe("Total Sales", () => {
+  it("totals tax direct postings once across parent and child accounts", () => {
+    const result = buildMonthlyProfitLoss([
+      { code: "tax-parent", parent_code: null, category_id: 12 },
+      { code: "tax-child", parent_code: "tax-parent", category_id: 12 },
+      { code: "tax-grandchild", parent_code: "tax-child", category_id: 12 },
+      { code: "other-tax", parent_code: null, category_id: 12 },
+      { code: "expense", parent_code: null, category_id: 11 },
+    ], [
+      { code: "tax-parent", month: 1, amount: "10.10" },
+      { code: "tax-child", month: 1, amount: "20.20" },
+      { code: "tax-grandchild", month: 1, amount: "-5.15" },
+      { code: "other-tax", month: 1, amount: "2.25" },
+      { code: "tax-child", month: 2, amount: "-3.50" },
+      { code: "expense", month: 1, amount: "1000" },
+    ]);
+    expect(result.taxTotals).toEqual(["27.40", "-3.50", ...Array(10).fill("0.00")]);
+    expect(result.accounts["tax-parent"][0]).toBe("25.15");
+    expect(buildMonthlyProfitLoss([], []).taxTotals).toEqual(Array(12).fill("0.00"));
+  });
+  it("calculates gross profit as signed sales plus adjustments minus costs", () => {
+    const result = buildMonthlyProfitLoss([
+      { code: "sales", parent_code: null, category_id: 7 },
+      { code: "adjustment", parent_code: null, category_id: 8 },
+      { code: "cost", parent_code: null, category_id: 9 },
+      { code: "expense", parent_code: null, category_id: 11 },
+      { code: "income", parent_code: null, category_id: 10 },
+      { code: "tax", parent_code: null, category_id: 12 },
+    ], [
+      { code: "sales", month: 1, amount: "100.20" },
+      { code: "adjustment", month: 1, amount: "-10.10" },
+      { code: "cost", month: 1, amount: "30.05" },
+      { code: "expense", month: 1, amount: "999" },
+      { code: "income", month: 1, amount: "888" },
+      { code: "tax", month: 1, amount: "500" },
+      { code: "cost", month: 2, amount: "20.10" },
+      { code: "cost", month: 3, amount: "-5.15" },
+    ]);
+    expect(result.grossProfitTotals).toEqual(["60.05", "-20.10", "5.15", ...Array(9).fill("0.00")]);
+    expect(result.netProfitBeforeTaxTotals).toEqual(["-50.95", "-20.10", "5.15", ...Array(9).fill("0.00")]);
+    expect(result.netProfitAfterTaxTotals).toEqual(["-550.95", "-20.10", "5.15", ...Array(9).fill("0.00")]);
+    expect(buildMonthlyProfitLoss([], []).netProfitAfterTaxTotals).toEqual(Array(12).fill("0.00"));
+    const credit = buildMonthlyProfitLoss([
+      { code: "sales", parent_code: null, category_id: 7 },
+      { code: "tax", parent_code: null, category_id: 12 },
+    ], [
+      { code: "sales", month: 1, amount: "100.30" },
+      { code: "tax", month: 1, amount: "20.10" },
+      { code: "tax", month: 2, amount: "-5.25" },
+    ]);
+    expect(credit.netProfitAfterTaxTotals).toEqual(["80.20", "5.25", ...Array(10).fill("0.00")]);
+    expect(buildMonthlyProfitLoss([], []).netProfitBeforeTaxTotals).toEqual(Array(12).fill("0.00"));
+    expect(buildMonthlyProfitLoss([], []).grossProfitTotals).toEqual(Array(12).fill("0.00"));
+  });
+  it("totals all expense branches once, including nested accounts and credits", async () => {
+    await db.query(`INSERT INTO shared_accounts(code,name,type,category_id,parent_code) VALUES
+      ('900-0000','Expense parent','expense',11,NULL),
+      ('900-1000','Expense child','expense',11,'900-0000'),
+      ('900-1100','Expense grandchild','expense',11,'900-1000'),
+      ('909-0000','CSR','expense',11,NULL),
+      ('909-1000','CSR child','expense',11,'909-0000')`);
+    await syncSharedAccounts(db);
+    for (const [code, value] of [["900-0000", "10.10"], ["900-1000", "20.20"], ["900-1100", "5.50"], ["909-1000", "100"]]) {
+      await journal(db, 1, code, "2026-03-01", "Expense test", [
+        { code, debit: value, credit: "0" }, { code: "1000", debit: "0", credit: value },
+      ], 1);
+    }
+    await journal(db, 1, "expense-credit", "2026-03-02", "Expense credit", [
+      { code: "900-1000", debit: "0", credit: "2.25" }, { code: "1000", debit: "2.25", credit: "0" },
+    ], 1);
+    const report = await loadMonthlyProfitLoss(db, 1, 2026);
+    expect(report.accounts["900-0000"][2]).toBe("33.55");
+    expect(report.accounts["909-0000"][2]).toBe("100.00");
+    expect(report.expenseTotals).toEqual(["0.00", "0.00", "133.55", ...Array(9).fill("0.00")]);
+    expect(report.costOfGoodsSoldTotals).toEqual(Array(12).fill("0.00"));
+    expect((await loadMonthlyProfitLoss(db, 2, 2026)).expenseTotals).toEqual(Array(12).fill("0.00"));
+    expect((await loadMonthlyProfitLoss(db, 1, 2025)).expenseTotals).toEqual(Array(12).fill("0.00"));
+  });
   it("sums direct and child postings once, by company and calendar month", async () => {
     const post = async (company: number, reference: string, date: string, code: string, value: string, reverse = false) =>
       journal(db, company, reference, date, reference, [

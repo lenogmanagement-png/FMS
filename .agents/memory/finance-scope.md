@@ -38,6 +38,24 @@ Show “TOTAL SALES AND ADJUSTMENTS” immediately below “Total Sales Adjustme
 
 **How to apply:** Add the signed monthly totals for the same company and year; negative adjustments reduce sales, not increase them.
 
+Show “GROSS PROFIT” directly under “TOTAL COST OF GOODS SOLD”, calculated as TOTAL SALES AND ADJUSTMENTS minus TOTAL COST OF GOODS SOLD.
+
+**Why:** The user specified this formula and placement.
+
+**How to apply:** Calculate each month for the selected company/year, preserving losses as negative values. Other Income, Expenses and Tax are not included in gross profit.
+
+Show “NET PROFIT BEFORE TAX” directly below “TOTAL EXPENSE”, calculated as Gross Profit + Total Other Income − Total Expense.
+
+**Why:** The user clarified this placement and formula, superseding their earlier request to put it after Tax.
+
+**How to apply:** Use signed monthly totals for the selected company/year. Do not deduct tax or count nested parent totals twice.
+
+Show “NET PROFIT AFTER TAX” immediately below “TOTAL TAX”, calculated as NET PROFIT BEFORE TAX minus TOTAL TAX.
+
+**Why:** The user explicitly specified this formula and placement.
+
+**How to apply:** Subtract signed monthly tax totals for the same company/year, preserving losses and tax credits.
+
 Profit and Loss must show a total for every parent account, including nested parents, not only the individually requested Operations and Trading subtotals.
 
 **Why:** The user expanded the requirement to all parent accounts, summing their child account values.

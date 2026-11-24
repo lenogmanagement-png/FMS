@@ -28,5 +28,14 @@ test("Profit and Loss retains its category order, month columns and clean accoun
   }
   const costHeading = await table.locator('tbody[aria-label="Cost of Goods Sold"] .account-category-row').boundingBox();
   expect(costHeading!.y - (total!.y + total!.height)).toBeGreaterThanOrEqual(19);
+  const costTotal = await table.locator('[data-report-total="gross-profit"]').boundingBox();
+  const otherIncomeHeading = await table.locator('tbody[aria-label="Other Income"] .account-category-row').boundingBox();
+  expect(otherIncomeHeading!.y - (costTotal!.y + costTotal!.height)).toBeGreaterThanOrEqual(19);
+  const otherIncomeTotal = await table.locator('tbody[aria-label="Other Income"] tr').last().boundingBox();
+  const expensesHeading = await table.locator('tbody[aria-label="Expenses"] .account-category-row').boundingBox();
+  expect(expensesHeading!.y - (otherIncomeTotal!.y + otherIncomeTotal!.height)).toBeGreaterThanOrEqual(19);
+  const beforeTax = await table.locator('[data-report-total="net-profit-before-tax"]').boundingBox();
+  const taxHeading = await table.locator('tbody[aria-label="Tax"] .account-category-row').boundingBox();
+  expect(taxHeading!.y - (beforeTax!.y + beforeTax!.height)).toBeGreaterThanOrEqual(19);
   await page.screenshot({ path: "test-results/profit-loss-categories.png" });
 });

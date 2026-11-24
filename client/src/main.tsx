@@ -168,6 +168,7 @@ const nav = [
     title: "WORKSPACE",
     items: [
       ["companies", "Companies", Building2],
+      ["chart-accounts", "Chart of Accounts", BookOpen],
       ["master", "Master Data", Database],
       ["admin", "System Administration", Settings],
     ],
@@ -175,6 +176,7 @@ const nav = [
 ];
 const titles: Record<string, [string, string]> = {
   companies: ["Companies", "Your company management workspace."],
+  "chart-accounts": ["Chart of Accounts", "Manage the accounts for your selected company."],
   finance: ["Finance", "Your dedicated finance workspace."],
   consolidated: ["Consolidated Financials", "Finance · Consolidated Financials"],
   "profit-loss": ["Profit and Loss", "Finance · Profit and Loss"],
@@ -316,8 +318,9 @@ function App() {
         code === "credentials" ? "Email or password is incorrect" :
         code ? "Unable to sign in. Please try again." : "";
     }),
-    [masterTab, setMasterTab] = useState("customers"),
+    [selectedMasterTab, setMasterTab] = useState("customers"),
     [report, setReport] = useState("Profit & Loss Statement");
+  const masterTab = page === "chart-accounts" ? "accounts" : selectedMasterTab;
   const config = useQuery({
     queryKey: ["config"],
     queryFn: () => api("/api/config"),
@@ -1158,6 +1161,7 @@ function App() {
                             banking: "import",
                             tax: "tax",
                             intercompany: "intercompany",
+                            "chart-accounts": "account",
                             master:
                               masterTab === "customers"
                                 ? "customer"
@@ -1173,7 +1177,7 @@ function App() {
                     }
                   >
                     <Plus size={16} />
-                    {page === "banking"
+                    {page === "chart-accounts" ? "Add account" : page === "banking"
                       ? "Import statement"
                       : page === "ledger"
                         ? "New journal"
@@ -2747,9 +2751,9 @@ function App() {
               </section>
             </div>
           )}
-          {page === "master" && (
+          {["master", "chart-accounts"].includes(page) && (
             <>
-              <div className="section-tabs standalone">
+              {page === "master" && <div className="section-tabs standalone">
                 {["customers", "suppliers", "accounts", "companies"].map(
                   (t) => (
                     <button
@@ -2761,7 +2765,10 @@ function App() {
                     </button>
                   ),
                 )}
-              </div>
+              </div>}
+              {page === "chart-accounts" && group && <p role="status">Select a company to view its chart of accounts.</p>}
+              {page === "chart-accounts" && accountsQ.isFetching && !group && <p role="status">Loading accounts…</p>}
+              {page === "chart-accounts" && accountsQ.isError && <p role="alert">Unable to load accounts. <button className="btn" onClick={() => accountsQ.refetch()}>Retry</button></p>}
               <section className="panel">
                 <div className="panel-heading">
                   <div>

@@ -1,10 +1,13 @@
+import type { ReactNode } from "react";
+
 type Company = { id: number; name: string; short_name: string };
 
-export function CompanyReportTabs({ companies, selected, onSelect, report }: {
+export function CompanyReportTabs({ companies, selected, onSelect, report, renderContent }: {
   companies: Company[];
   selected: string;
   onSelect: (id: string) => void;
   report: string;
+  renderContent?: (company: Company) => ReactNode;
 }) {
   const current = companies.find(c => String(c.id) === selected) ?? companies[0];
   if (!current) return <div className="empty-state"><strong>No companies available</strong><p>Create a company in Workspace → Companies to get started.</p></div>;
@@ -33,10 +36,10 @@ export function CompanyReportTabs({ companies, selected, onSelect, report }: {
       ))}
     </div>
     <div id="company-report-panel" role="tabpanel" aria-labelledby={`company-tab-${current.id}`} tabIndex={0}>
-      <div className="empty-state">
+      {renderContent ? <><h3>{current.name}</h3>{renderContent(current)}</> : <div className="empty-state">
         <strong>{current.name}</strong>
         <p>{report} reporting is not configured yet for this company.</p>
-      </div>
+      </div>}
     </div>
   </>;
 }

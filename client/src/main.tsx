@@ -82,6 +82,7 @@ import { CompanyReportTabs } from "./CompanyReportTabs";
 import { GroupedAccountsTable } from "./GroupedAccountsTable";
 import { AccountImportDialog } from "./AccountImportDialog";
 import { AccountResetDialog } from "./AccountResetDialog";
+import { ProfitLossCategories, BalanceSheetCategories } from "./ProfitLossCategories";
 import Decimal from "decimal.js";
 const qc = new QueryClient({
   defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } },
@@ -1276,7 +1277,8 @@ function App() {
             <section className="panel" aria-label="Profit and Loss workspace">
               {companiesQ.isPending ? <p role="status">Loading companies…</p> :
                 companiesQ.isError ? <p role="alert">Unable to load company tabs.</p> :
-                <CompanyReportTabs companies={companies} selected={company} onSelect={setCompany} report="Profit and Loss" />}
+                <CompanyReportTabs companies={companies} selected={company} onSelect={setCompany} report="Profit and Loss"
+                  renderContent={selectedCompany => <ProfitLossCategories key={selectedCompany.id} companyId={selectedCompany.id} />} />}
               <button className="btn" onClick={() => go("finance")}>Back to Finance</button>
             </section>
           )}
@@ -1284,7 +1286,8 @@ function App() {
             <section className="panel" aria-label="Balance Sheet workspace">
               {companiesQ.isPending ? <p role="status">Loading companies…</p> :
                 companiesQ.isError ? <p role="alert">Unable to load company tabs.</p> :
-                <CompanyReportTabs companies={companies} selected={company} onSelect={setCompany} report="Balance Sheet" />}
+                <CompanyReportTabs companies={companies} selected={company} onSelect={setCompany} report="Balance Sheet"
+                  renderContent={selectedCompany => <BalanceSheetCategories key={selectedCompany.id} companyId={selectedCompany.id} />} />}
               <button className="btn" onClick={() => go("finance")}>Back to Finance</button>
             </section>
           )}

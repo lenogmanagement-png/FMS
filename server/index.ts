@@ -311,7 +311,7 @@ app.post("/api/accounts", async (req: any, res) => {
     .object({
       code: z.string().regex(/^\d{3,8}(?:-\d{1,8})?$/),
       name: z.string().min(3),
-      category_id: z.number().int().min(1).max(12).nullable().optional(),
+      category_id: z.number().int().min(1).max(13).nullable().optional(),
       parent_code: z.string().nullable().optional(),
       type: z.enum([
         "asset",

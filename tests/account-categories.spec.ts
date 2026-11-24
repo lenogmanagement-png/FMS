@@ -3,7 +3,7 @@ import { test, expect } from "@playwright/test";
 const names = [
   "Capital", "Retained Earnings", "Non-Current Asset", "Other Assets",
   "Current Asset", "Current Liability", "Sales", "Sales Adjustment",
-  "Cost of Goods Sold", "Other Income", "Expenses", "Tax",
+  "Cost of Goods Sold", "Other Income", "Expenses", "Tax", "Non-Current Liability",
 ];
 
 test("category heading rows create accounts beneath the selected category", async ({ page }) => {

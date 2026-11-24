@@ -5,6 +5,7 @@ export const categoryTypes: Record<string, string> = {
   "Non-Current Asset": "asset", "Other Assets": "asset", "Current Asset": "asset",
   "Current Liability": "liability", Sales: "revenue", "Sales Adjustment": "revenue",
   "Cost of Goods Sold": "cost", "Other Income": "revenue", Expenses: "expense", Tax: "expense",
+  "Non-Current Liability": "liability",
 };
 export type ImportAccount = {
   row: number; code: string; parent_code: string | null; name: string;

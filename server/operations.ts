@@ -211,7 +211,7 @@ export function operations({ access, writer, management, audit, fail }: any) {
     writer(req.user);
     const [cid] = await access(req);
     const { category_id } = z.object({
-      category_id: z.number().int().min(1).max(12).nullable(),
+      category_id: z.number().int().min(1).max(13).nullable(),
     }).parse(req.body);
     const rows = await query(
       "UPDATE accounts SET category_id=$1 WHERE id=$2 AND company_id=$3 RETURNING id,category_id",
@@ -229,7 +229,7 @@ export function operations({ access, writer, management, audit, fail }: any) {
         name: z.string().min(3),
         parent_code: z.string().nullable(),
         active: z.boolean(),
-        category_id: z.number().int().min(1).max(12).nullable().optional(),
+        category_id: z.number().int().min(1).max(13).nullable().optional(),
       })
       .parse(req.body);
     await transaction(async (db) => {

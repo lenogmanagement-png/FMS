@@ -5,7 +5,7 @@ import { accountHierarchy } from "./account-hierarchy";
 type Category = { id: number; name: string };
 type Account = { id: number; code: string; name: string; type: string; active: boolean; category_id: number | null; parent_code?: string | null; company_id?: number };
 
-export function GroupedAccountsTable({ accounts, categories, filter, search, canEdit, onAdd, onEdit }: {
+export function GroupedAccountsTable({ accounts, categories, filter, search, canEdit, onAdd, onEdit, includeUncategorized = true, tableLabel = "Chart of accounts by category" }: {
   accounts: Account[];
   categories: Category[];
   filter: string;
@@ -13,6 +13,8 @@ export function GroupedAccountsTable({ accounts, categories, filter, search, can
   canEdit: boolean;
   onAdd: (id: number | null, parent?: Account) => void;
   onEdit: (account: Account) => void;
+  includeUncategorized?: boolean;
+  tableLabel?: string;
 }) {
   const [collapsed, setCollapsed] = useState<Set<number | null>>(() => new Set());
   const [collapsedParents, setCollapsedParents] = useState<Set<number>>(() => new Set());
@@ -28,11 +30,11 @@ export function GroupedAccountsTable({ accounts, categories, filter, search, can
     else next.add(id);
     return next;
   });
-  const groups = [...categories, { id: null, name: "Uncategorized" }]
+  const groups = [...categories, ...(includeUncategorized ? [{ id: null, name: "Uncategorized" }] : [])]
     .filter(c => filter === "all" || (c.id === null ? filter === "uncategorized" : String(c.id) === filter));
   return <div className="grouped-accounts-scroll">
-    <table className="grouped-accounts" aria-label="Chart of accounts by category">
-      <thead><tr><th>GL Code</th><th>Account name</th><th>Account type</th><th>Status</th><th>Actions</th></tr></thead>
+    <table className="grouped-accounts" aria-label={tableLabel}>
+      <thead><tr><th>GL Code</th><th>Account name</th><th>Account type</th><th>Status</th>{canEdit && <th>Actions</th>}</tr></thead>
       {groups.map(category => {
         const expanded = !collapsed.has(category.id);
         const Chevron = expanded ? ChevronDown : ChevronRight;
@@ -56,7 +58,7 @@ export function GroupedAccountsTable({ accounts, categories, filter, search, can
                 <span>{category.name} <small>({rows.length})</small></span>
               </button>
             </th>
-            <td>{canEdit && <button className="btn" type="button"
+            {canEdit && <td><button className="btn" type="button"
               aria-label={`Add account under ${category.name}`}
               onClick={() => {
                 setCollapsed(previous => {
@@ -65,7 +67,7 @@ export function GroupedAccountsTable({ accounts, categories, filter, search, can
                   return next;
                 });
                 onAdd(category.id);
-              }}>Add account</button>}</td>
+              }}>Add account</button></td>}
           </tr>
           {expanded && (rows.length ? visibleRows.map(({ account, depth, hasChildren }) => <tr key={account.id}
             data-account-code={account.code} data-depth={depth}>
@@ -84,7 +86,7 @@ export function GroupedAccountsTable({ accounts, categories, filter, search, can
             </td>
             <td className="capitalize">{account.type}</td>
             <td>{account.active ? "Active" : "Inactive"}</td>
-            <td>{canEdit && <div className="account-row-actions">
+            {canEdit && <td><div className="account-row-actions">
               <button className="text-link" onClick={() => onEdit(account)}>Edit account</button>
               <button className="text-link" aria-label={`Add child account under ${account.code}`}
                 onClick={() => {
@@ -95,8 +97,8 @@ export function GroupedAccountsTable({ accounts, categories, filter, search, can
                   });
                   onAdd(category.id, account);
                 }}>Add child</button>
-            </div>}</td>
-          </tr>) : <tr><td colSpan={5} className="account-category-empty">
+            </div></td>}
+          </tr>) : <tr><td colSpan={canEdit ? 5 : 4} className="account-category-empty">
             {search ? "No matching accounts in this category." : "No accounts in this category yet."}
           </td></tr>)}
         </tbody>;

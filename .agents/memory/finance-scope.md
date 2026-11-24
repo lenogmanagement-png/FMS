@@ -8,11 +8,35 @@ Finance is a user-defined category. The user will specify its sub-modules separa
 
 **How to apply:** Do not assume that existing accounting modules should be moved into Finance or invent its sub-modules without the user's requirements.
 
+Finance's “Budget” is a separate sub-module directly below Balance Sheet.
+
+**Why:** The user requested Budget in the user-defined Finance category, not a replacement for the existing Budgeting & Forecasting module.
+
+**How to apply:** Keep both modules separate; budget-entry and calculation requirements have not yet been specified for Finance → Budget.
+
 Profit and Loss uses these account categories in this exact order: Sales, Sales Adjustment, Cost of Goods Sold, Other Income, Expenses, Tax.
 
 **Why:** The user explicitly specified this category selection and order.
 
 **How to apply:** Reflect the selected company's Chart of Accounts category assignments. Do not substitute ledger classifications for these categories or infer additional financial formulas from this category-only request.
+
+Profit and Loss shows twelve calendar-month columns, January through December, based on the selected year.
+
+**Why:** The user requested twelve monthly columns tied to year selection.
+
+**How to apply:** Keep the full year's columns visible through horizontal scrolling; a selected dashboard month must not shorten this report. Monthly figures now come from each company's posted ledger, never another company's balances.
+
+Profit and Loss includes “Total Sales” after Sales and “Total Sales Adjustment” after Sales Adjustment, summed separately for each month of the selected year.
+
+**Why:** The user requested subtotals for all accounts in each of these categories. Parent display balances include descendants, so summing displayed parent and child balances would double-count.
+
+**How to apply:** Sum each category's direct postings once, including postings directly to parents. Keep Sales and Sales Adjustment separate, preserve amount signs, and retain each subtotal when its category is collapsed.
+
+Profit and Loss must show a total for every parent account, including nested parents, not only the individually requested Operations and Trading subtotals.
+
+**Why:** The user expanded the requirement to all parent accounts, summing their child account values.
+
+**How to apply:** Retain the previously requested subtotal labels. Use each branch's monthly rollup once, excluding siblings and similarly named accounts in other branches. Keep inner totals before outer totals; do not sum subtotal rows again. Newly added parent accounts should receive totals automatically.
 
 Balance Sheet uses: Current Asset, Non-Current Asset, Other Asset, Current Liability, Non-Current Liability, Capital, Retained Earnings, in that order.
 

@@ -42,11 +42,11 @@ export function AccountImportDialog({ companyId, companyName, onClose, onImporte
     <section className="modal wide account-import-dialog" role="dialog" aria-modal="true" aria-labelledby="account-import-title">
       <div className="modal-heading"><div>
         <h2 id="account-import-title">Import Chart of Accounts</h2>
-        <p>Company: <strong>{companyName}</strong></p>
+        <p><strong>Universal Chart of Accounts · All companies</strong></p>
       </div></div>
       <div className="account-import-body">
         <p>Upload an .xlsx file with Acc. No., Parent Acc. No., Description, Account Type, and Currency columns. Account Type maps to your category rows.</p>
-        <p>Existing account codes are skipped, never overwritten. Currency labels are preserved for reference; ledger calculations remain in MYR with no currency conversion. No accounts are saved until you confirm.</p>
+        <p>Confirmed accounts are shared with all existing and future companies. Existing codes are skipped, never overwritten. Currency labels are preserved for reference; ledger calculations remain in MYR with no currency conversion. No accounts are saved until you confirm.</p>
         <label className="field"><span>Excel workbook</span>
           <input ref={input} type="file" accept=".xlsx" disabled={busy || !!preview}
             onChange={e => { setFile(e.target.files?.[0] ?? null); setError(""); }} />

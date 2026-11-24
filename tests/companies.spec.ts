@@ -32,7 +32,8 @@ test("created companies appear immediately in the table and both report tablists
     await page.goto("/");
     await page.locator("nav").getByRole("button", { name: "Companies", exact: true }).click();
     const existing = await (await page.request.get("/api/companies")).json();
-    await expect(page.locator("main tbody tr")).toHaveCount(existing.length);
+    const directory = await (await page.request.get("/api/companies?includeDisabled=true")).json();
+    await expect(page.locator("main tbody tr")).toHaveCount(directory.length);
     await page.getByRole("button", { name: "Create company", exact: true }).click();
     await page.locator('.modal input[name="name"]').fill(name);
     await page.locator('.modal input[name="short_name"]').fill(code);
@@ -51,7 +52,8 @@ test("created companies appear immediately in the table and both report tablists
       const tab = tabs.getByRole("tab", { name: code, exact: true });
       await tab.click();
       await expect(tab).toHaveAttribute("aria-selected", "true");
-      await expect(page.getByRole("tabpanel")).toContainText(name);
+      if (report === "Balance Sheet") await expect(page.getByRole("tabpanel")).toContainText(name);
+      else await expect(page.getByRole("tabpanel").getByRole("heading", { name })).toHaveCount(0);
       await tab.press("Home");
       await expect(tabs.getByRole("tab").first()).toHaveAttribute("aria-selected", "true");
     }

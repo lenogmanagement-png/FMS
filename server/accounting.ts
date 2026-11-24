@@ -1,5 +1,6 @@
 import type { PoolClient } from "pg";
 import { Decimal, money, balanced } from "./money";
+import { lockSharedChart, syncSharedAccounts } from "./shared-accounts";
 export const coa: [string, string, string][] = [
   ["1000", "Cash at bank", "asset"],
   ["1100", "Trade receivables", "asset"],
@@ -39,13 +40,10 @@ export const coa: [string, string, string][] = [
   ["6900", "Depreciation expense", "expense"],
 ];
 export async function initCompany(db: PoolClient, cid: number) {
-  for (const [code, name, type] of coa)
-    await db.query(
-      "INSERT INTO accounts(company_id,code,name,type) VALUES($1,$2,$3,$4)",
-      [cid, code, name, type],
-    );
+  await lockSharedChart(db);
+  await syncSharedAccounts(db, cid);
   await db.query(
-    "INSERT INTO bank_accounts(company_id,name,masked_number,account_code) VALUES($1,'Maybank Business Account','•••• 4821','1000')",
+    "INSERT INTO bank_accounts(company_id,name,masked_number,account_code) SELECT $1,'Maybank Business Account','•••• 4821','1000' WHERE EXISTS(SELECT 1 FROM accounts WHERE company_id=$1 AND code='1000')",
     [cid],
   );
   await db.query(

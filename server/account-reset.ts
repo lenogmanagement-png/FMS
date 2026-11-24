@@ -1,28 +1,32 @@
 import { Router } from "express";
 import crypto from "node:crypto";
-import { query, transaction } from "./db";
-
-const fingerprint = (rows: unknown[]) => crypto.createHash("sha256").update(JSON.stringify(rows)).digest("hex");
+import { transaction } from "./db";
+import { requireChartManager, lockSharedChart, sharedChartSnapshot, deleteSharedChart } from "./shared-accounts";
 
 export function accountReset({ access, writer, fail }: any) {
   const router = Router();
   router.post("/accounts/reset-preview", async (req: any, res) => {
-    writer(req.user);
+    requireChartManager(req.user);
     const [cid] = await access(req);
-    const accounts = await query("SELECT * FROM accounts WHERE company_id=$1 ORDER BY id", [cid]);
-    if (!accounts.length) throw fail("There are no accounts to reset.");
-    const id = crypto.randomUUID();
-    await query("INSERT INTO account_reset_previews(id,company_id,user_id,snapshot) VALUES($1,$2,$3,$4)",
-      [id, cid, req.user.id, fingerprint(accounts)]);
-    res.json({ id, count: accounts.length });
+    const preview = await transaction(async db => {
+      await lockSharedChart(db);
+      const summary = await sharedChartSnapshot(db);
+      if (!summary.count) throw fail("There are no shared accounts to reset.");
+      const id = crypto.randomUUID();
+      await db.query("INSERT INTO account_reset_previews(id,company_id,user_id,snapshot) VALUES($1,$2,$3,$4)",
+        [id, cid, req.user.id, summary.snapshot]);
+      return { id, count: summary.count, companyCount: summary.companyCount, scope: "all-companies" };
+    });
+    res.json(preview);
   });
   router.post("/accounts/reset", async (req: any, res) => {
-    writer(req.user);
+    requireChartManager(req.user);
     const [cid] = await access(req);
-    if (req.body.confirmation !== "RESET" || !/^[0-9a-f-]{36}$/.test(req.body.previewId ?? ""))
-      throw fail("Review the warning and type RESET to confirm.");
+    if (req.body.confirmation !== "RESET ALL COMPANIES" || req.body.scope !== "all-companies" || !/^[0-9a-f-]{36}$/.test(req.body.previewId ?? ""))
+      throw fail("Review the all-company warning and type RESET ALL COMPANIES to confirm.");
     try {
       const result = await transaction(async db => {
+        await lockSharedChart(db);
         const preview = (await db.query("SELECT * FROM account_reset_previews WHERE id=$1 AND company_id=$2 AND user_id=$3 FOR UPDATE",
           [req.body.previewId, cid, req.user.id])).rows[0];
         if (!preview) throw fail("Reset confirmation not found. Start again.", 404);
@@ -31,15 +35,13 @@ export function accountReset({ access, writer, fail }: any) {
         // Match import lock ordering: previews before accounts.
         await db.query("LOCK TABLE account_import_previews IN SHARE ROW EXCLUSIVE MODE");
         await db.query("LOCK TABLE accounts IN SHARE ROW EXCLUSIVE MODE");
-        const accounts = (await db.query("SELECT * FROM accounts WHERE company_id=$1 ORDER BY id", [cid])).rows;
-        if (fingerprint(accounts) !== preview.snapshot) throw fail("Accounts changed after the warning. Cancel and review the reset again.", 409);
+        const summary = await sharedChartSnapshot(db);
+        if (summary.snapshot !== preview.snapshot) throw fail("Accounts or companies changed after the warning. Cancel and review the reset again.", 409);
         // Foreign keys deliberately prevent deleting accounts used by financial records.
-        const deleted = await db.query("DELETE FROM accounts WHERE company_id=$1 RETURNING id", [cid]);
-        await db.query("DELETE FROM import_record_references WHERE company_id=$1 AND entity='accounts'", [cid]);
-        await db.query("DELETE FROM account_import_previews WHERE company_id=$1", [cid]);
+        const deleted = await deleteSharedChart(db);
         await db.query("INSERT INTO audit_logs(company_id,user_id,action,entity,entity_id) VALUES($1,$2,$3,'accounts',$4)",
-          [cid, req.user.id, `Reset Chart of Accounts: deleted ${deleted.rowCount} accounts`, String(cid)]);
-        const outcome = { deleted: deleted.rowCount };
+          [cid, req.user.id, `Reset shared Chart of Accounts for ALL companies: deleted ${deleted} definitions`, String(cid)]);
+        const outcome = { deleted, scope: "all-companies" };
         await db.query("UPDATE account_reset_previews SET result=$2 WHERE id=$1", [preview.id, JSON.stringify(outcome)]);
         return outcome;
       });

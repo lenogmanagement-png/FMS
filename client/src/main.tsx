@@ -82,6 +82,7 @@ import { CompanyReportTabs } from "./CompanyReportTabs";
 import { GroupedAccountsTable } from "./GroupedAccountsTable";
 import { AccountImportDialog } from "./AccountImportDialog";
 import { AccountResetDialog } from "./AccountResetDialog";
+import { CompanyFiscalYearDialog } from "./CompanyFiscalYearDialog";
 import { ProfitLossCategories, BalanceSheetCategories } from "./ProfitLossCategories";
 import Decimal from "decimal.js";
 const qc = new QueryClient({
@@ -141,6 +142,7 @@ const nav = [
       ["consolidated", "Consolidated Financials", ChartColumn, "finance"],
       ["profit-loss", "Profit and Loss", TrendingUp, "finance"],
       ["balance-sheet", "Balance Sheet", Landmark, "finance"],
+      ["finance-budget", "Budget", ChartNoAxesCombined, "finance"],
     ],
   },
   {
@@ -185,6 +187,7 @@ const titles: Record<string, [string, string]> = {
   consolidated: ["Consolidated Financials", "Finance · Consolidated Financials"],
   "profit-loss": ["Profit and Loss", "Finance · Profit and Loss"],
   "balance-sheet": ["Balance Sheet", "Finance · Balance Sheet"],
+  "finance-budget": ["Budget", "Finance · Budget"],
   dashboard: [
     "Executive Dashboard",
     "A clear view of your financial performance.",
@@ -324,6 +327,8 @@ function App() {
     }),
     [accountImportTarget, setAccountImportTarget] = useState<{ id: string; name: string } | null>(null),
     [accountResetTarget, setAccountResetTarget] = useState<{ id: string; name: string } | null>(null),
+    [companyStatusBusy, setCompanyStatusBusy] = useState<number | null>(null),
+    [fiscalYearCompany, setFiscalYearCompany] = useState<any>(null),
     [selectedMasterTab, setMasterTab] = useState("customers"),
     [accountCategoryFilter, setAccountCategoryFilter] = useState("all"),
     [report, setReport] = useState("Profit & Loss Statement");
@@ -340,6 +345,11 @@ function App() {
   });
   const companies = companiesQ.data ?? [],
     current = companies.find((c: any) => String(c.id) === company);
+  const companyDirectoryQ = useQuery({
+    queryKey: ["company-directory", me.data?.user.id],
+    queryFn: () => api("/api/companies?includeDisabled=true"),
+    enabled: !!me.data && page === "companies",
+  });
   const scope = `company=${company}`;
   const dataScope = `${scope}&from=${year}-01-01&to=${year}-${String(month).padStart(2, "0")}-${new Date(year, month, 0).getDate()}`;
   const dash = useQuery({
@@ -492,6 +502,20 @@ function App() {
   function refresh() {
     queryClient.invalidateQueries();
   }
+  async function toggleCompanyStatus(record: any) {
+    if (companyStatusBusy !== null) return;
+    if (record.active && !window.confirm(`Disable ${record.name}? It will be removed from company selectors and report tabs. Its accounts and financial records will not be deleted.`)) return;
+    setCompanyStatusBusy(record.id);
+    try {
+      await api(`/api/companies/${record.id}/status`, "PATCH", { active: !record.active });
+      refresh();
+      notify(`${record.name} ${record.active ? "disabled" : "enabled"}.`);
+    } catch (error: any) {
+      notify(error.message || "Unable to update company status.", true);
+    } finally {
+      setCompanyStatusBusy(null);
+    }
+  }
   function go(p: string) {
     setPage(p);
     setSearch("");
@@ -519,6 +543,7 @@ function App() {
     );
   }
   const canWrite = me.data?.user.role !== "auditor",
+    canManageChart = ["director", "admin"].includes(me.data?.user.role ?? ""),
     group = company === "all";
   function openCreate(kind: string) {
     if (group) {
@@ -890,7 +915,7 @@ function App() {
             <div className="breadcrumb">
               Workspace
               <ChevronRight size={13} />
-              {["consolidated", "profit-loss", "balance-sheet"].includes(page) && <>Finance<ChevronRight size={13} /></>}
+              {["consolidated", "profit-loss", "balance-sheet", "finance-budget"].includes(page) && <>Finance<ChevronRight size={13} /></>}
               <strong>{titles[page][0]}</strong>
             </div>
           </div>
@@ -1065,11 +1090,11 @@ function App() {
               <h1>{titles[page][0]}</h1>
               <p>{titles[page][1]}</p>
             </div>
-            {!["finance", "consolidated", "profit-loss", "balance-sheet", "companies"].includes(page) && <div className="heading-actions">
-              {page === "chart-accounts" && canWrite && <button className="btn account-reset-danger"
+            {!["finance", "consolidated", "profit-loss", "balance-sheet", "finance-budget", "companies"].includes(page) && <div className="heading-actions">
+              {page === "chart-accounts" && canManageChart && <button className="btn account-reset-danger"
                 disabled={group || !current || !accountsQ.isSuccess || !accounts.length}
                 onClick={() => setAccountResetTarget({ id: company, name: current.name })}>Reset</button>}
-              {page === "chart-accounts" && canWrite && <button className="btn"
+              {page === "chart-accounts" && canManageChart && <button className="btn"
                 disabled={group || !current}
                 onClick={() => setAccountImportTarget({ id: company, name: current.name })}>
                 <Upload size={14} />Import accounts
@@ -1165,7 +1190,7 @@ function App() {
                   Export report
                 </button>
               ) : (
-                canWrite && (
+                canWrite && (page !== "chart-accounts" || canManageChart) && (
                   <button
                     className="btn primary"
                     onClick={() =>
@@ -1228,20 +1253,28 @@ function App() {
           {page === "companies" && (
             <section className="panel" aria-label="Companies workspace">
               <div className="panel-heading">
-                <div><h2>Companies</h2><p>All active companies you have access to.</p></div>
+                <div><h2>Companies</h2><p>All enabled and disabled companies you have access to.</p></div>
                 {["director", "admin"].includes(me.data.user.role) && (
                   <button className="btn primary" onClick={() => openCreate("company")}><Plus size={14} />Create company</button>
                 )}
               </div>
-              {companiesQ.isPending ? <p role="status">Loading companies…</p> :
-                companiesQ.isError ? <p role="alert">Unable to load companies. <button className="btn" onClick={() => companiesQ.refetch()}>Retry</button></p> :
-                <DataTable rows={companies} noPagination empty="No companies created yet" columns={[
+              {companyDirectoryQ.isPending ? <p role="status">Loading companies…</p> :
+                companyDirectoryQ.isError ? <p role="alert">Unable to load companies. <button className="btn" onClick={() => companyDirectoryQ.refetch()}>Retry</button></p> :
+                <DataTable rows={companyDirectoryQ.data ?? []} noPagination empty="No companies created yet" columns={[
                   { key: "code", label: "Code" },
                   { key: "name", label: "Registered company name" },
                   { key: "short_name", label: "Short name" },
                   { key: "ssm", label: "Registration number", render: (c: any) => c.ssm || "—" },
                   { key: "year_end", label: "Financial year end" },
-                  { key: "active", label: "Status", render: () => "Active" },
+                  { key: "active", label: "Status", render: (c: any) => c.active ? "Enabled" : "Disabled" },
+                  { key: "actions", label: "Actions", render: (c: any) =>
+                    ["director", "admin"].includes(me.data.user.role) ? <div className="account-row-actions">
+                      <button className="btn" disabled={companyStatusBusy !== null} onClick={() => setModal({ kind: "company-edit", record: c })}>Edit</button>
+                      <button className="btn" disabled={companyStatusBusy !== null} onClick={() => toggleCompanyStatus(c)}>
+                        {companyStatusBusy === c.id ? "Saving…" : c.active ? "Disable" : "Enable"}
+                      </button>
+                      <button className="btn" disabled={companyStatusBusy !== null} onClick={() => setFiscalYearCompany(c)}>Fiscal Year</button>
+                    </div> : <span>Read only</span> },
                 ]} />}
             </section>
           )}
@@ -1260,6 +1293,9 @@ function App() {
                 <button className="btn primary" onClick={() => go("balance-sheet")}>
                   <Landmark size={16} /> Balance Sheet <ArrowRight size={16} />
                 </button>
+                <button className="btn primary" onClick={() => go("finance-budget")}>
+                  <ChartNoAxesCombined size={16} /> Budget <ArrowRight size={16} />
+                </button>
               </div>
             </section>
           )}
@@ -1277,8 +1313,8 @@ function App() {
             <section className="panel" aria-label="Profit and Loss workspace">
               {companiesQ.isPending ? <p role="status">Loading companies…</p> :
                 companiesQ.isError ? <p role="alert">Unable to load company tabs.</p> :
-                <CompanyReportTabs companies={companies} selected={company} onSelect={setCompany} report="Profit and Loss"
-                  renderContent={selectedCompany => <ProfitLossCategories key={selectedCompany.id} companyId={selectedCompany.id} />} />}
+                <CompanyReportTabs companies={companies} selected={company} onSelect={setCompany} report="Profit and Loss" showCompanyTitle={false}
+                  renderContent={selectedCompany => <ProfitLossCategories key={selectedCompany.id} companyId={selectedCompany.id} year={year} onYearChange={setYear} />} />}
               <button className="btn" onClick={() => go("finance")}>Back to Finance</button>
             </section>
           )}
@@ -1288,6 +1324,14 @@ function App() {
                 companiesQ.isError ? <p role="alert">Unable to load company tabs.</p> :
                 <CompanyReportTabs companies={companies} selected={company} onSelect={setCompany} report="Balance Sheet"
                   renderContent={selectedCompany => <BalanceSheetCategories key={selectedCompany.id} companyId={selectedCompany.id} />} />}
+              <button className="btn" onClick={() => go("finance")}>Back to Finance</button>
+            </section>
+          )}
+          {page === "finance-budget" && (
+            <section className="panel" aria-label="Budget workspace">
+              {companiesQ.isPending ? <p role="status">Loading companies…</p> :
+                companiesQ.isError ? <p role="alert">Unable to load company tabs.</p> :
+                <CompanyReportTabs companies={companies} selected={company} onSelect={setCompany} report="Budget" />}
               <button className="btn" onClick={() => go("finance")}>Back to Finance</button>
             </section>
           )}
@@ -2805,8 +2849,7 @@ function App() {
                             : "Supplier directory"}
                     </h2>
                     <p>
-                      Company-scoped records, consistent across financial
-                      workflows
+                      {masterTab === "accounts" ? "Universal Chart of Accounts · Shared with all existing and future companies. Changes apply everywhere; financial figures remain separate." : "Company-scoped records, consistent across financial workflows"}
                     </p>
                   </div>
                   <SearchBox value={search} change={setSearch} />
@@ -2863,7 +2906,7 @@ function App() {
                     categoriesQ.isError ? <p role="alert">Unable to load categories. <button className="btn" onClick={() => categoriesQ.refetch()}>Retry</button></p> :
                     <GroupedAccountsTable accounts={accounts} categories={accountCategories}
                       filter={accountCategoryFilter} search={search}
-                      canEdit={canWrite && !group && accountsQ.isSuccess}
+                      canEdit={canManageChart && !group && accountsQ.isSuccess}
                       onAdd={(categoryId, parentAccount) => setModal({ kind: "account", categoryId, parentAccount })}
                       onEdit={record => setModal({ kind: "account-edit", record })} />}
                   </>
@@ -3341,12 +3384,17 @@ function App() {
           </div>
         </div>
       )}
+      {fiscalYearCompany && <CompanyFiscalYearDialog company={fiscalYearCompany}
+        onClose={() => setFiscalYearCompany(null)}
+        onSaved={() => {
+          refresh(); setFiscalYearCompany(null); notify("Financial year end updated.");
+        }} />}
       {accountResetTarget && <AccountResetDialog
         companyId={accountResetTarget.id} companyName={accountResetTarget.name}
         onClose={() => setAccountResetTarget(null)}
         onReset={count => {
           refresh(); setAccountCategoryFilter("all"); setSearch(""); setAccountResetTarget(null);
-          notify(`${count} accounts deleted. Account categories have been kept.`);
+          notify(`${count} shared accounts deleted for all companies. Category headings have been kept.`);
         }} />}
       {accountImportTarget && <AccountImportDialog
         companyId={accountImportTarget.id} companyName={accountImportTarget.name}
@@ -4389,6 +4437,7 @@ function Modal({
               )}
               {["account", "account-edit"].includes(kind) && (
                 <Field label="Category">
+                  <small>Shared chart: changes apply to all companies. Financial figures stay separate.</small>
                   <select name="category_id" defaultValue={r?.category_id ?? modal.categoryId ?? ""}>
                     <option value="">Uncategorized</option>
                     {accountCategories.map((c: any) => <option key={c.id} value={c.id}>{c.name}</option>)}

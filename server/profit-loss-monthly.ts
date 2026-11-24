@@ -1,0 +1,71 @@
+import { Router } from "express";
+import { z } from "zod";
+import { transaction } from "./db";
+import type { PoolClient } from "pg";
+import { Decimal, money } from "./money";
+
+type ReportAccount = { code: string; parent_code: string | null; category_id: number };
+type Amount = { code: string; month: number; amount: string };
+
+export function buildMonthlyProfitLoss(accounts: ReportAccount[], amounts: Amount[]) {
+  const own = new Map(accounts.map(a => [a.code, Array.from({ length: 12 }, () => new Decimal(0))]));
+  for (const row of amounts) {
+    const values = own.get(row.code);
+    if (values && row.month >= 1 && row.month <= 12) values[row.month - 1] = values[row.month - 1].plus(row.amount);
+  }
+  const children = new Map<string, ReportAccount[]>();
+  const byCode = new Map(accounts.map(a => [a.code, a]));
+  for (const a of accounts) {
+    if (a.parent_code && byCode.get(a.parent_code)?.category_id === a.category_id)
+      children.set(a.parent_code, [...(children.get(a.parent_code) ?? []), a]);
+  }
+  function rollup(code: string, ancestors: Set<string>): Decimal[] {
+    if (ancestors.has(code)) throw new Error("Account hierarchy contains a cycle.");
+    const next = new Set(ancestors).add(code);
+    const result = [...own.get(code)!];
+    for (const child of children.get(code) ?? []) {
+      const values = rollup(child.code, next);
+      values.forEach((value, month) => { result[month] = result[month].plus(value); });
+    }
+    return result;
+  }
+  // Sum direct postings exactly once. Parent display values already include
+  // descendants and must not be added again to the category subtotal.
+  function categoryTotals(categoryId: number) {
+    const totals = Array.from({ length: 12 }, () => new Decimal(0));
+    for (const account of accounts.filter(a => a.category_id === categoryId))
+      own.get(account.code)!.forEach((value, month) => { totals[month] = totals[month].plus(value); });
+    return totals.map(money);
+  }
+  return {
+    accounts: Object.fromEntries(accounts.map(a => [a.code, rollup(a.code, new Set()).map(money)])),
+    salesTotals: categoryTotals(7),
+    salesAdjustmentTotals: categoryTotals(8),
+  };
+}
+
+export async function loadMonthlyProfitLoss(db: PoolClient, companyId: number, year: number) {
+    const accounts = (await db.query("SELECT code,parent_code,category_id FROM shared_accounts WHERE category_id IN (7,8,9,10,11,12)")).rows;
+    const amounts = (await db.query(
+      `SELECT a.code,extract(month FROM j.date)::int AS month,
+        sum(CASE WHEN s.category_id IN (7,8,10) THEN l.credit-l.debit ELSE l.debit-l.credit END)::text AS amount
+       FROM journal_lines l
+       JOIN journal_entries j ON j.id=l.journal_id AND j.company_id=l.company_id
+       JOIN accounts a ON a.id=l.account_id AND a.company_id=l.company_id
+       JOIN shared_accounts s ON s.code=a.code
+       WHERE l.company_id=$1 AND j.date >= $2::date AND j.date < $3::date
+         AND s.category_id IN (7,8,9,10,11,12)
+       GROUP BY a.code,extract(month FROM j.date)`,
+      [companyId, `${year}-01-01`, `${year + 1}-01-01`])).rows;
+    return { companyId, year, source: "posted-ledger", ...buildMonthlyProfitLoss(accounts, amounts) };
+}
+
+export function profitLossMonthly({ access }: any) {
+  const router = Router();
+  router.get("/profit-loss/monthly", async (req: any, res) => {
+    const [companyId] = await access(req);
+    const year = z.coerce.number().int().min(2000).max(2100).parse(req.query.year);
+    res.json(await transaction(db => loadMonthlyProfitLoss(db, companyId, year)));
+  });
+  return router;
+}

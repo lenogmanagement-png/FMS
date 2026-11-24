@@ -2,6 +2,7 @@ import { Router } from "express";
 import { z } from "zod";
 import { query, transaction } from "./db";
 import { money, Decimal } from "./money";
+import { requireChartManager, lockSharedChart, syncSharedAccounts, validateSharedParent } from "./shared-accounts";
 export function operations({ access, writer, management, audit, fail }: any) {
   const router = Router();
   router.post("/budgets/:id/approve", async (req: any, res) => {
@@ -208,21 +209,25 @@ export function operations({ access, writer, management, audit, fail }: any) {
     res.json({ restored: rows });
   });
   router.patch("/accounts/:id/category", async (req: any, res) => {
-    writer(req.user);
+    requireChartManager(req.user);
     const [cid] = await access(req);
     const { category_id } = z.object({
       category_id: z.number().int().min(1).max(13).nullable(),
     }).parse(req.body);
-    const rows = await query(
-      "UPDATE accounts SET category_id=$1 WHERE id=$2 AND company_id=$3 RETURNING id,category_id",
-      [category_id, req.params.id, cid],
-    );
-    if (!rows.length) throw fail("Account not found", 404);
+    const account = await transaction(async db => {
+      await lockSharedChart(db);
+      const a = (await db.query("SELECT a.* FROM accounts a JOIN shared_accounts s ON s.code=a.code WHERE a.id=$1 AND a.company_id=$2",
+        [req.params.id, cid])).rows[0];
+      if (!a) throw fail("Account not found", 404);
+      await db.query("UPDATE shared_accounts SET category_id=$1 WHERE code=$2", [category_id, a.code]);
+      await syncSharedAccounts(db);
+      return { id: a.id, category_id };
+    });
     await audit(req, cid, "Update category", "account", req.params.id);
-    res.json(rows[0]);
+    res.json(account);
   });
   router.patch("/accounts/:id", async (req: any, res) => {
-    writer(req.user);
+    requireChartManager(req.user);
     const [cid] = await access(req);
     const d = z
       .object({
@@ -233,37 +238,20 @@ export function operations({ access, writer, management, audit, fail }: any) {
       })
       .parse(req.body);
     await transaction(async (db) => {
+      await lockSharedChart(db);
       const a = (
         await db.query(
-          "SELECT * FROM accounts WHERE id=$1 AND company_id=$2 FOR UPDATE",
+          "SELECT a.* FROM accounts a JOIN shared_accounts s ON s.code=a.code WHERE a.id=$1 AND a.company_id=$2",
           [req.params.id, cid],
         )
       ).rows[0];
       if (!a) throw fail("Account not found", 404);
-      if (d.parent_code) {
-        const p = (
-          await db.query(
-            "SELECT * FROM accounts WHERE code=$1 AND company_id=$2",
-            [d.parent_code, cid],
-          )
-        ).rows[0];
-        if (!p || p.type !== a.type)
-          throw fail(
-            "Parent must be a company account in the same classification",
-          );
-        const ancestors = (
-          await db.query(
-            "WITH RECURSIVE parents AS (SELECT code,parent_code FROM accounts WHERE company_id=$1 AND code=$2 UNION SELECT a.code,a.parent_code FROM accounts a JOIN parents p ON a.code=p.parent_code WHERE a.company_id=$1) SELECT code FROM parents",
-            [cid, d.parent_code],
-          )
-        ).rows;
-        if (ancestors.some((r) => r.code === a.code))
-          throw fail("Account hierarchy cannot contain a cycle");
-      }
+      await validateSharedParent(db, a.code, a.type, d.parent_code);
       await db.query(
-        "UPDATE accounts SET name=$1,parent_code=$2,active=$3,category_id=$5 WHERE id=$4",
-        [d.name, d.parent_code, d.active, a.id, d.category_id === undefined ? a.category_id : d.category_id],
+        "UPDATE shared_accounts SET name=$1,parent_code=$2,active=$3,category_id=$5 WHERE code=$4",
+        [d.name, d.parent_code, d.active, a.code, d.category_id === undefined ? a.category_id : d.category_id],
       );
+      await syncSharedAccounts(db);
     });
     await audit(req, cid, "Update", "account", req.params.id);
     res.json({ ok: true });

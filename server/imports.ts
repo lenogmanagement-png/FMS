@@ -33,6 +33,7 @@ export function imports({
         .parse(req.params.module);
       if (!req.file) throw fail("Choose a CSV or .xlsx file");
       try {
+        if (module === "accounts") throw fail("Use Chart of Accounts → Import accounts to preview and confirm shared changes for all companies.");
         const wb = new ExcelJS.Workbook();
         let sheet: ExcelJS.Worksheet;
         if (req.file.originalname.toLowerCase().endsWith(".csv"))
@@ -79,19 +80,7 @@ export function imports({
                 period: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
                 amount: pos,
               })
-            : module === "accounts"
-              ? z.object({
-                  ...base,
-                  type: z.enum([
-                    "asset",
-                    "liability",
-                    "equity",
-                    "revenue",
-                    "cost",
-                    "expense",
-                  ]),
-                })
-              : module === "projects"
+            : module === "projects"
                 ? z.object({
                     ...base,
                     contract_value: pos,
@@ -208,12 +197,6 @@ export function imports({
                 ],
               );
               entity = "documents";
-            } else if (module === "accounts") {
-              result = await db.query(
-                "INSERT INTO accounts(company_id,code,name,type) VALUES($1,$2,$3,$4) ON CONFLICT(company_id,code) DO NOTHING RETURNING id",
-                [cid, row.code, row.name, row.type],
-              );
-              entity = "accounts";
             } else if (module === "projects") {
               result = await db.query(
                 "INSERT INTO projects(company_id,code,name,contract_value,budget,customer,manager,is_demo) VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT(company_id,code) DO NOTHING RETURNING id",
@@ -275,6 +258,7 @@ export function imports({
       ).rows[0];
       if (!batch || batch.status !== "Imported")
         throw fail("Imported batch not found");
+      if (batch.module === "accounts") throw fail("Account imports belong to the shared chart. Company-only rollback is disabled; use the protected all-company Chart of Accounts reset.", 409);
       const refs = (
         await db.query(
           "SELECT * FROM import_record_references WHERE batch_id=$1",

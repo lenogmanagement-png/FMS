@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 
-for (const name of ["Profit and Loss", "Balance Sheet"]) {
+for (const name of ["Profit and Loss", "Balance Sheet", "Budget"]) {
 test(`${name} is accessible from Finance and the sidebar`, async ({ page }) => {
   await page.request.post("/api/auth/login", {
     data: { email: "director@lenog.demo", password: "LenogDemo2026!" },
@@ -15,6 +15,13 @@ test(`${name} is accessible from Finance and the sidebar`, async ({ page }) => {
   const submodule = page.locator("nav").getByRole("button", { name, exact: true });
   await expect(submodule).toHaveClass(/nav-subitem/);
   await expect(submodule).toHaveAttribute("aria-current", "page");
+  if (name === "Budget") {
+    const labels = await page.locator("nav button").allTextContents();
+    expect(labels.indexOf("Budget")).toBe(labels.indexOf("Balance Sheet") + 1);
+    await expect(page.getByRole("tablist", { name: "Budget companies" })).toBeVisible();
+    await expect(page.getByRole("tabpanel")).toContainText("Budget reporting is not configured yet");
+    await page.screenshot({ path: "test-results/finance-budget.png" });
+  }
   await page.getByRole("button", { name: "Back to Finance", exact: true }).click();
   await expect(page.locator("h1")).toHaveText("Finance");
   await submodule.click();

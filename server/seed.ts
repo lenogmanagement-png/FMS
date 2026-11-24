@@ -1,10 +1,12 @@
 import { query, transaction } from "./db";
 import bcrypt from "bcryptjs";
-import { initCompany, journal, postDocument, payDocument } from "./accounting";
+import { coa, initCompany, journal, postDocument, payDocument } from "./accounting";
 import { money, Decimal } from "./money";
 export async function seed() {
   if ((await query("SELECT id FROM users LIMIT 1")).length) return;
   await transaction(async (db) => {
+    for (const [code, name, type] of coa)
+      await db.query("INSERT INTO shared_accounts(code,name,type) VALUES($1,$2,$3) ON CONFLICT(code) DO NOTHING", [code, name, type]);
     const password = await bcrypt.hash("LenogDemo2026!", 12);
     for (const [email, name, role] of [
       ["director@lenog.demo", "Amir Hakim", "director"],

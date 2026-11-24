@@ -30,6 +30,13 @@ test("Profit and Loss controls expand all parents and filter zero months", async
   const table = page.getByRole("table", { name: "Profit and Loss account categories" });
   const zero = page.getByRole("checkbox", { name: "Include zero", exact: true });
   await expect(zero).toBeChecked();
+  const buttonFontSize = await page.getByRole("button", { name: "Collapse all", exact: true })
+    .evaluate(element => getComputedStyle(element).fontSize);
+  for (const name of ["Fiscal Year", "Include zero"]) {
+    const labelFontSize = await page.getByRole("checkbox", { name, exact: true })
+      .evaluate(element => getComputedStyle(element.closest("label")!).fontSize);
+    expect(labelFontSize).toBe(buttonFontSize);
+  }
   await expect(table.locator('[data-account-code="602-1100"]')).toBeVisible();
   await page.getByRole("button", { name: "Collapse all", exact: true }).click();
   await expect(table.locator("[data-account-code]:not([data-depth='0'])")).toHaveCount(0);

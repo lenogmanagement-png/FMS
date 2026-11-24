@@ -199,7 +199,7 @@ main {
 .profit-loss-controls .profit-loss-year { margin: 0; width: 180px; }
 .profit-loss-controls .profit-loss-year select:disabled { background: #343a40; color: #a7adb4; border-color: #555b63; opacity: 0.65; cursor: not-allowed; }
 .profit-loss-period { margin: 0 16px 16px; color: var(--text-muted); font-size: 13px; }
-.profit-loss-zero { display: inline-flex; align-items: center; gap: 8px; min-height: 38px; cursor: pointer; }
+.profit-loss-zero { display: inline-flex; align-items: center; gap: 8px; min-height: 38px; cursor: pointer; font-size: 11px; }
 .profit-loss-zero input { width: 16px; height: 16px; accent-color: var(--lf-primary); }
 .monthly-accounts { min-width: 1600px; }
 .monthly-accounts .account-month-cell { min-width: 90px; text-align: right; white-space: nowrap; }

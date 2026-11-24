@@ -28,21 +28,42 @@ test("categories are separate labels and can be assigned and filtered", async ({
     await page.locator('select[name="category_id"]').selectOption("1");
     await page.locator('.modal button[type="submit"]').click();
     await expect(page.locator(".modal")).toHaveCount(0);
-    await expect(row.getByRole("cell", { name: "Capital", exact: true })).toBeVisible();
-    await page.getByLabel("Filter by category").selectOption("1");
+    const category = row.getByRole("combobox", { name: `Category for account ${account.code}`, exact: true });
+    await expect(category).toHaveValue("1");
+    await expect(category.locator("option")).toHaveText(["Uncategorized", ...names]);
+    await category.selectOption("2");
+    await expect(category).toHaveValue("2");
+    await expect(category).toBeEnabled();
+    await page.getByLabel("Filter by category").selectOption("2");
     await expect(row).toBeVisible();
     const after = await (await page.request.get(`/api/accounts?company=${company.id}`)).json();
     expect(after.length).toBe(before.length);
     const updated = after.find((a: any) => a.id === account.id);
-    expect(updated.category_id).toBe(1);
+    expect(updated.category_id).toBe(2);
     expect(updated.type).toBe(account.type);
+    expect(updated.name).toBe(account.name);
+    expect(updated.parent_code).toBe(account.parent_code);
+    expect(updated.active).toBe(account.active);
+    const invalid = await page.request.patch(`/api/accounts/${account.id}/category?company=${company.id}`, {
+      data: { category_id: 99 },
+    });
+    expect(invalid.ok()).toBe(false);
     const rejected = await page.request.patch(`/api/accounts/${account.id}?company=${company.id}`, {
       data: { name: account.name, parent_code: account.parent_code, active: account.active, category_id: 99 },
     });
     expect(rejected.ok()).toBe(false);
     await page.reload();
     await page.locator("nav").getByRole("button", { name: "Chart of Accounts", exact: true }).click();
-    await expect(page.locator("main tbody tr").filter({ has: page.getByRole("cell", { name: account.code, exact: true }) }).getByRole("cell", { name: "Capital", exact: true })).toBeVisible();
+    await expect(page.getByRole("combobox", { name: `Category for account ${account.code}`, exact: true })).toHaveValue("2");
+    await page.route("**/api/accounts/*/category?*", route => route.fulfill({
+      status: 500, contentType: "application/json", body: JSON.stringify({ error: "Category save failed" }),
+    }));
+    await page.getByRole("combobox", { name: `Category for account ${account.code}`, exact: true }).selectOption("3");
+    await expect(page.getByRole("alert")).toContainText("Category save failed");
+    await expect(page.getByRole("combobox", { name: `Category for account ${account.code}`, exact: true })).toHaveValue("2");
+    await page.unroute("**/api/accounts/*/category?*");
+    await page.getByRole("combobox", { name: `Category for account ${account.code}`, exact: true }).selectOption("");
+    await expect(page.getByRole("combobox", { name: `Category for account ${account.code}`, exact: true })).toHaveValue("");
   } finally {
     await page.request.patch(`/api/accounts/${account.id}?company=${company.id}`, {
       data: { name: account.name, parent_code: account.parent_code, active: account.active, category_id: account.category_id },

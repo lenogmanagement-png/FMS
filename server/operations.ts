@@ -207,6 +207,20 @@ export function operations({ access, writer, management, audit, fail }: any) {
       );
     res.json({ restored: rows });
   });
+  router.patch("/accounts/:id/category", async (req: any, res) => {
+    writer(req.user);
+    const [cid] = await access(req);
+    const { category_id } = z.object({
+      category_id: z.number().int().min(1).max(12).nullable(),
+    }).parse(req.body);
+    const rows = await query(
+      "UPDATE accounts SET category_id=$1 WHERE id=$2 AND company_id=$3 RETURNING id,category_id",
+      [category_id, req.params.id, cid],
+    );
+    if (!rows.length) throw fail("Account not found", 404);
+    await audit(req, cid, "Update category", "account", req.params.id);
+    res.json(rows[0]);
+  });
   router.patch("/accounts/:id", async (req: any, res) => {
     writer(req.user);
     const [cid] = await access(req);

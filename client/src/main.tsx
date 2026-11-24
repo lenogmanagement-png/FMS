@@ -79,6 +79,7 @@ import {
 import "./style.css";
 import "./brand-theme.css";
 import { CompanyReportTabs } from "./CompanyReportTabs";
+import { AccountCategorySelect } from "./AccountCategorySelect";
 import Decimal from "decimal.js";
 const qc = new QueryClient({
   defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } },
@@ -2871,7 +2872,17 @@ function App() {
                         render: (r) => <strong>{r.code}</strong>,
                       },
                       { key: "name", label: "Account name" },
-                      { key: "category_id", label: "Category", render: r => accountCategories.find((c: any) => c.id === r.category_id)?.name ?? "Uncategorized" },
+                      { key: "category_id", label: "Category", render: r => (
+                        <AccountCategorySelect code={r.code} value={r.category_id}
+                          categories={accountCategories}
+                          disabled={!canWrite || group || !categoriesQ.isSuccess}
+                          onSave={async category_id => {
+                            const saved = await api(`/api/accounts/${r.id}/category?company=${r.company_id}`, "PATCH", { category_id });
+                            queryClient.setQueryData(["accounts", company], (previous: any[] = []) =>
+                              previous.map(a => a.id === r.id ? { ...a, category_id: saved.category_id, categoryId: saved.category_id } : a));
+                            notify("Account category saved.");
+                          }} />
+                      ) },
                       {
                         key: "type",
                         label: "Account type",

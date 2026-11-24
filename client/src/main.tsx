@@ -79,7 +79,7 @@ import {
 import "./style.css";
 import "./brand-theme.css";
 import { CompanyReportTabs } from "./CompanyReportTabs";
-import { AccountCategorySelect } from "./AccountCategorySelect";
+import { GroupedAccountsTable } from "./GroupedAccountsTable";
 import Decimal from "decimal.js";
 const qc = new QueryClient({
   defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } },
@@ -2775,20 +2775,6 @@ function App() {
                 )}
               </div>}
               {page === "chart-accounts" && group && <p role="status">Select a company to view its chart of accounts.</p>}
-              {page === "chart-accounts" && (
-                <section className="panel" aria-label="Account categories">
-                  <div className="panel-heading"><div>
-                    <h2>Account categories</h2>
-                    <p>Classification labels only—not ledger accounts. Existing accounts remain uncategorized until assigned.</p>
-                  </div></div>
-                  {categoriesQ.isPending ? <p role="status">Loading categories…</p> :
-                    categoriesQ.isError ? <p role="alert">Unable to load categories. <button onClick={() => categoriesQ.refetch()}>Retry</button></p> :
-                    <DataTable rows={accountCategories} noPagination columns={[
-                      { key: "sort_order", label: "No." },
-                      { key: "name", label: "Category" },
-                    ]} />}
-                </section>
-              )}
               {page === "chart-accounts" && accountsQ.isFetching && !group && <p role="status">Loading accounts…</p>}
               {page === "chart-accounts" && accountsQ.isError && <p role="alert">Unable to load accounts. <button className="btn" onClick={() => accountsQ.refetch()}>Retry</button></p>}
               <section className="panel">
@@ -2858,59 +2844,13 @@ function App() {
                       {accountCategories.map((c: any) => <option key={c.id} value={c.id}>{c.name}</option>)}
                     </select>
                   </Field>
-                  <DataTable
-                    rows={accounts.filter((r: any) =>
-                      (accountCategoryFilter === "all" || (accountCategoryFilter === "uncategorized" ? !r.category_id : String(r.category_id) === accountCategoryFilter)) &&
-                      (r.code + r.name)
-                        .toLowerCase()
-                        .includes(search.toLowerCase()),
-                    )}
-                    columns={[
-                      {
-                        key: "code",
-                        label: "GL Code",
-                        render: (r) => <strong>{r.code}</strong>,
-                      },
-                      { key: "name", label: "Account name" },
-                      { key: "category_id", label: "Category", render: r => (
-                        <AccountCategorySelect code={r.code} value={r.category_id}
-                          categories={accountCategories}
-                          disabled={!canWrite || group || !categoriesQ.isSuccess}
-                          onSave={async category_id => {
-                            const saved = await api(`/api/accounts/${r.id}/category?company=${r.company_id}`, "PATCH", { category_id });
-                            queryClient.setQueryData(["accounts", company], (previous: any[] = []) =>
-                              previous.map(a => a.id === r.id ? { ...a, category_id: saved.category_id, categoryId: saved.category_id } : a));
-                            notify("Account category saved.");
-                          }} />
-                      ) },
-                      {
-                        key: "type",
-                        label: "Account type",
-                        render: (r) => (
-                          <span className="capitalize">{r.type}</span>
-                        ),
-                      },
-                      {
-                        key: "active",
-                        label: "Status",
-                        render: (r) => status(r.active ? "Active" : "Inactive"),
-                      },
-                      {
-                        key: "action",
-                        label: "",
-                        render: (r) => (
-                          <button
-                            className="text-link"
-                            onClick={() =>
-                              setModal({ kind: "account-edit", record: r })
-                            }
-                          >
-                            Edit account
-                          </button>
-                        ),
-                      },
-                    ]}
-                  />
+                  {categoriesQ.isPending ? <p role="status">Loading categories…</p> :
+                    categoriesQ.isError ? <p role="alert">Unable to load categories. <button className="btn" onClick={() => categoriesQ.refetch()}>Retry</button></p> :
+                    <GroupedAccountsTable accounts={accounts} categories={accountCategories}
+                      filter={accountCategoryFilter} search={search}
+                      canEdit={canWrite && !group && accountsQ.isSuccess}
+                      onAdd={categoryId => setModal({ kind: "account", categoryId })}
+                      onEdit={record => setModal({ kind: "account-edit", record })} />}
                   </>
                 ) : (
                   <DataTable
@@ -4417,7 +4357,7 @@ function Modal({
               )}
               {["account", "account-edit"].includes(kind) && (
                 <Field label="Category">
-                  <select name="category_id" defaultValue={r?.category_id ?? ""}>
+                  <select name="category_id" defaultValue={r?.category_id ?? modal.categoryId ?? ""}>
                     <option value="">Uncategorized</option>
                     {accountCategories.map((c: any) => <option key={c.id} value={c.id}>{c.name}</option>)}
                   </select>

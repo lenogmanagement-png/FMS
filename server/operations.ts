@@ -215,6 +215,7 @@ export function operations({ access, writer, management, audit, fail }: any) {
         name: z.string().min(3),
         parent_code: z.string().nullable(),
         active: z.boolean(),
+        category_id: z.number().int().min(1).max(12).nullable().optional(),
       })
       .parse(req.body);
     await transaction(async (db) => {
@@ -246,8 +247,8 @@ export function operations({ access, writer, management, audit, fail }: any) {
           throw fail("Account hierarchy cannot contain a cycle");
       }
       await db.query(
-        "UPDATE accounts SET name=$1,parent_code=$2,active=$3 WHERE id=$4",
-        [d.name, d.parent_code, d.active, a.id],
+        "UPDATE accounts SET name=$1,parent_code=$2,active=$3,category_id=$5 WHERE id=$4",
+        [d.name, d.parent_code, d.active, a.id, d.category_id === undefined ? a.category_id : d.category_id],
       );
     });
     await audit(req, cid, "Update", "account", req.params.id);

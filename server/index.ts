@@ -283,6 +283,9 @@ app.patch("/api/companies/:id", async (req: any, res) => {
   await audit(req, cid, "Update", "company", cid);
   res.json({ ok: true });
 });
+app.get("/api/account-categories", async (_req, res) =>
+  res.json(await query("SELECT id,name,sort_order FROM account_categories ORDER BY sort_order")),
+);
 app.get("/api/accounts", async (req: any, res) =>
   res.json(
     (
@@ -295,6 +298,7 @@ app.get("/api/accounts", async (req: any, res) =>
       ...a,
       company_id: a.companyId,
       parent_code: a.parentCode,
+      category_id: a.categoryId,
     })),
   ),
 );
@@ -305,6 +309,7 @@ app.post("/api/accounts", async (req: any, res) => {
     .object({
       code: z.string().regex(/^\d{4,8}$/),
       name: z.string().min(3),
+      category_id: z.number().int().min(1).max(12).nullable().optional(),
       type: z.enum([
         "asset",
         "liability",
@@ -318,8 +323,8 @@ app.post("/api/accounts", async (req: any, res) => {
   res.json(
     (
       await query(
-        "INSERT INTO accounts(company_id,code,name,type) VALUES($1,$2,$3,$4) RETURNING *",
-        [cid, d.code, d.name, d.type],
+        "INSERT INTO accounts(company_id,code,name,type,category_id) VALUES($1,$2,$3,$4,$5) RETURNING *",
+        [cid, d.code, d.name, d.type, d.category_id ?? null],
       )
     )[0],
   );

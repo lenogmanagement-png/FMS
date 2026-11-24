@@ -37,6 +37,11 @@ export const userCompanyAccess = pgTable(
   },
   (t) => [primaryKey({ columns: [t.userId, t.companyId] })],
 );
+export const accountCategories = pgTable("account_categories", {
+  id: integer("id").primaryKey(),
+  name: text("name").notNull(),
+  sortOrder: integer("sort_order").notNull(),
+});
 export const accounts = pgTable(
   "accounts",
   {
@@ -47,6 +52,7 @@ export const accounts = pgTable(
     code: text("code").notNull(),
     name: text("name").notNull(),
     type: text("type").notNull(),
+    categoryId: integer("category_id").references(() => accountCategories.id),
     parentCode: text("parent_code"),
     active: boolean("active").default(true),
   },

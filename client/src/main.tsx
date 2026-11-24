@@ -319,6 +319,7 @@ function App() {
         code ? "Unable to sign in. Please try again." : "";
     }),
     [selectedMasterTab, setMasterTab] = useState("customers"),
+    [accountCategoryFilter, setAccountCategoryFilter] = useState("all"),
     [report, setReport] = useState("Profit & Loss Statement");
   const masterTab = page === "chart-accounts" ? "accounts" : selectedMasterTab;
   const config = useQuery({
@@ -354,6 +355,12 @@ function App() {
     enabled: !!me.data && company !== "all",
   });
   const accounts = accountsQ.data ?? [];
+  const categoriesQ = useQuery({
+    queryKey: ["account-categories"],
+    queryFn: () => api("/api/account-categories"),
+    enabled: !!me.data,
+  });
+  const accountCategories = categoriesQ.data ?? [];
   const partiesQ = useQuery({
     queryKey: ["counterparties", company],
     queryFn: () => api("/api/counterparties?" + scope),
@@ -2767,6 +2774,20 @@ function App() {
                 )}
               </div>}
               {page === "chart-accounts" && group && <p role="status">Select a company to view its chart of accounts.</p>}
+              {page === "chart-accounts" && (
+                <section className="panel" aria-label="Account categories">
+                  <div className="panel-heading"><div>
+                    <h2>Account categories</h2>
+                    <p>Classification labels only—not ledger accounts. Existing accounts remain uncategorized until assigned.</p>
+                  </div></div>
+                  {categoriesQ.isPending ? <p role="status">Loading categories…</p> :
+                    categoriesQ.isError ? <p role="alert">Unable to load categories. <button onClick={() => categoriesQ.refetch()}>Retry</button></p> :
+                    <DataTable rows={accountCategories} noPagination columns={[
+                      { key: "sort_order", label: "No." },
+                      { key: "name", label: "Category" },
+                    ]} />}
+                </section>
+              )}
               {page === "chart-accounts" && accountsQ.isFetching && !group && <p role="status">Loading accounts…</p>}
               {page === "chart-accounts" && accountsQ.isError && <p role="alert">Unable to load accounts. <button className="btn" onClick={() => accountsQ.refetch()}>Retry</button></p>}
               <section className="panel">
@@ -2828,8 +2849,17 @@ function App() {
                     ]}
                   />
                 ) : masterTab === "accounts" ? (
+                  <>
+                  <Field label="Filter by category">
+                    <select value={accountCategoryFilter} onChange={e => setAccountCategoryFilter(e.target.value)}>
+                      <option value="all">All categories</option>
+                      <option value="uncategorized">Uncategorized</option>
+                      {accountCategories.map((c: any) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                    </select>
+                  </Field>
                   <DataTable
                     rows={accounts.filter((r: any) =>
+                      (accountCategoryFilter === "all" || (accountCategoryFilter === "uncategorized" ? !r.category_id : String(r.category_id) === accountCategoryFilter)) &&
                       (r.code + r.name)
                         .toLowerCase()
                         .includes(search.toLowerCase()),
@@ -2841,6 +2871,7 @@ function App() {
                         render: (r) => <strong>{r.code}</strong>,
                       },
                       { key: "name", label: "Account name" },
+                      { key: "category_id", label: "Category", render: r => accountCategories.find((c: any) => c.id === r.category_id)?.name ?? "Uncategorized" },
                       {
                         key: "type",
                         label: "Account type",
@@ -2869,6 +2900,7 @@ function App() {
                       },
                     ]}
                   />
+                  </>
                 ) : (
                   <DataTable
                     rows={parties.filter(
@@ -3350,6 +3382,7 @@ function App() {
           company={company}
           companies={companies}
           accounts={accounts}
+          accountCategories={accountCategories}
           parties={parties}
           projects={projects}
           taxCodes={taxQ.data?.codes ?? []}
@@ -3719,6 +3752,7 @@ function Modal({
   company,
   companies,
   accounts,
+  accountCategories,
   parties,
   projects,
   taxCodes,
@@ -3876,6 +3910,7 @@ function Modal({
         body = {
           ...v,
           parent_code: v.parent_code || null,
+          category_id: v.category_id ? Number(v.category_id) : null,
           active: v.active === "true",
         };
       } else if (kind === "counterparty-edit") {
@@ -3897,6 +3932,7 @@ function Modal({
         url = "/api/budgets";
       } else if (kind === "account") {
         url = "/api/accounts";
+        body = { ...v, category_id: v.category_id ? Number(v.category_id) : null };
       } else if (kind === "tax") {
         url = "/api/tax";
       } else if (kind === "intercompany") {
@@ -4367,6 +4403,15 @@ function Modal({
                     of accounts.
                   </div>
                 </>
+              )}
+              {["account", "account-edit"].includes(kind) && (
+                <Field label="Category">
+                  <select name="category_id" defaultValue={r?.category_id ?? ""}>
+                    <option value="">Uncategorized</option>
+                    {accountCategories.map((c: any) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                  </select>
+                  <small>Classification only; the account type controls ledger calculations.</small>
+                </Field>
               )}
               {kind === "account-edit" && (
                 <>

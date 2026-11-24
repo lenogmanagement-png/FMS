@@ -91,6 +91,29 @@ test("preview, reset, cancel and confirmed categorized import using the supplied
     await expect(table.locator('[data-account-code="200-1099"]')).toHaveAttribute("data-depth", "2");
     const created = (await getAccounts()).find((a: any) => a.code === "200-1099");
     expect(created.parent_code).toBe("200-1000");
+    const collapseParent = (code: string) => table.getByRole("button", { name: `Collapse account ${code}`, exact: true });
+    const expandParent = (code: string) => table.getByRole("button", { name: `Expand account ${code}`, exact: true });
+    await collapseParent("200-1000").click();
+    await expect(expandParent("200-1000")).toHaveAttribute("aria-expanded", "false");
+    await expect(table.locator('[data-account-code="200-1099"]')).toHaveCount(0);
+    await expect(table.locator('[data-account-code="200-1001"]')).toBeVisible();
+    await collapseParent("200-0000").click();
+    await expect(table.locator('[data-account-code="200-1000"]')).toHaveCount(0);
+    await expect(table.locator('[data-account-code="200-1001"]')).toHaveCount(0);
+    await expandParent("200-0000").focus();
+    await page.keyboard.press("Enter");
+    await expect(expandParent("200-1000")).toBeVisible();
+    await expect(table.locator('[data-account-code="200-1099"]')).toHaveCount(0);
+    await expandParent("200-1000").focus();
+    await page.keyboard.press("Space");
+    await expect(table.locator('[data-account-code="200-1099"]')).toBeVisible();
+    await collapseParent("200-1000").click();
+    await table.getByRole("button", { name: "Collapse Non-Current Asset", exact: true }).click();
+    await table.getByRole("button", { name: "Expand Non-Current Asset", exact: true }).click();
+    await expect(expandParent("200-1000")).toBeVisible();
+    await table.getByRole("button", { name: "Add child account under 200-1000", exact: true }).click();
+    await page.locator(".modal").getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(table.locator('[data-account-code="200-1099"]')).toBeVisible();
     const badParent = await page.request.post(`/api/accounts?${scope}`, {
       data: { code: "200-1098", name: "Invalid Parent Test", type: "equity", parent_code: "200-1000", category_id: 3 },
     });

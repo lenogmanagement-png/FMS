@@ -23,6 +23,7 @@ import { operations } from "./operations";
 import { pdfReport, spreadsheetReport } from "./exports";
 import { imports } from "./imports";
 import { accountImports } from "./account-imports";
+import { accountReset } from "./account-reset";
 const uploadRoot = process.env.UPLOAD_DIR ?? path.resolve("uploads");
 await fs.mkdir(uploadRoot, { recursive: true });
 const app = express();
@@ -311,6 +312,7 @@ app.post("/api/accounts", async (req: any, res) => {
       code: z.string().regex(/^\d{3,8}(?:-\d{1,8})?$/),
       name: z.string().min(3),
       category_id: z.number().int().min(1).max(12).nullable().optional(),
+      parent_code: z.string().nullable().optional(),
       type: z.enum([
         "asset",
         "liability",
@@ -321,11 +323,16 @@ app.post("/api/accounts", async (req: any, res) => {
       ]),
     })
     .parse(req.body);
+  if (d.parent_code) {
+    const [parent] = await query("SELECT code,type FROM accounts WHERE company_id=$1 AND code=$2", [cid, d.parent_code]);
+    if (!parent || parent.type !== d.type || parent.code === d.code)
+      throw fail("Parent must be a different company account in the same classification");
+  }
   res.json(
     (
       await query(
-        "INSERT INTO accounts(company_id,code,name,type,category_id) VALUES($1,$2,$3,$4,$5) RETURNING *",
-        [cid, d.code, d.name, d.type, d.category_id ?? null],
+        "INSERT INTO accounts(company_id,code,name,type,category_id,parent_code) VALUES($1,$2,$3,$4,$5,$6) RETURNING *",
+        [cid, d.code, d.name, d.type, d.category_id ?? null, d.parent_code ?? null],
       )
     )[0],
   );
@@ -1440,6 +1447,7 @@ app.get("/api/documents/:id/pdf", async (req: any, res) => {
 });
 app.use("/api", operations({ access, writer, management, audit, fail }));
 app.use("/api", accountImports({ access, writer, fail, upload, uploadGuard }));
+app.use("/api", accountReset({ access, writer, fail }));
 app.use("/api", imports({ access, writer, audit, fail, upload, uploadGuard }));
 app.use("/api", (_req, res) =>
   res.status(404).json({ error: "API route not found" }),

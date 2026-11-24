@@ -25,3 +25,15 @@ Preserve foreign-currency labels as account metadata without implying foreign-ex
 **Why:** The supplied workbook contains foreign-currency accounts, while this project calculates its ledger in MYR. Converting amounts or introducing FX behavior would require separate requirements.
 
 **How to apply:** Display this limitation in the import preview; never silently discard currency labels or convert values.
+
+Accounts have a parent/child hierarchy within the category presentation. Follow the workbook's explicit “Parent Acc. No.” links; do not infer parentage from similar account codes or descriptions.
+
+**Why:** The user wants children attached to their parents as specified in the upload. Similarly numbered accounts can be siblings rather than descendants.
+
+**How to apply:** Keep categories as classification headings, preserve explicit account relationships, and resolve parent codes within the same company.
+
+Chart of Accounts reset requires a warning and double confirmation. Scope deletion to the selected company and keep category definitions.
+
+**Why:** The user explicitly requested double confirmation for deleting all uploaded or created accounts. Resetting accounts is not permission to delete transactions, budgets or banking records.
+
+**How to apply:** Block the entire reset when financial dependencies exist rather than cascade-delete them or silently perform a partial reset. Explain blockers, including unused default bank-account links, clearly.

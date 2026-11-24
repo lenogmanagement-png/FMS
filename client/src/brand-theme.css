@@ -190,6 +190,9 @@ main {
 .grouped-accounts .account-category-row th { font-size: 14px; }
 .account-category-toggle { display: inline-flex; align-items: center; gap: 8px; background: none; border: 0; padding: 6px 0; color: inherit; font: inherit; font-weight: inherit; text-align: left; cursor: pointer; }
 .account-category-toggle:focus-visible { outline: 2px solid var(--lf-primary); outline-offset: 4px; border-radius: 3px; }
+.account-parent-label { display: block; opacity: 0.65; margin-top: 4px; font-size: 11px; }
+.account-row-actions { display: flex; flex-wrap: wrap; gap: 12px; }
+.btn.account-reset-danger { color: #ffb4b4; border-color: #c65454; background: #612626; }
 .grouped-accounts .account-child-name { padding-left: 28px; }
 .grouped-accounts .account-category-empty { opacity: 0.7; font-size: 13px; }
 .company-report-tabs {

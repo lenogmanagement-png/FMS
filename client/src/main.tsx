@@ -81,6 +81,7 @@ import "./brand-theme.css";
 import { CompanyReportTabs } from "./CompanyReportTabs";
 import { GroupedAccountsTable } from "./GroupedAccountsTable";
 import { AccountImportDialog } from "./AccountImportDialog";
+import { AccountResetDialog } from "./AccountResetDialog";
 import Decimal from "decimal.js";
 const qc = new QueryClient({
   defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } },
@@ -321,6 +322,7 @@ function App() {
         code ? "Unable to sign in. Please try again." : "";
     }),
     [accountImportTarget, setAccountImportTarget] = useState<{ id: string; name: string } | null>(null),
+    [accountResetTarget, setAccountResetTarget] = useState<{ id: string; name: string } | null>(null),
     [selectedMasterTab, setMasterTab] = useState("customers"),
     [accountCategoryFilter, setAccountCategoryFilter] = useState("all"),
     [report, setReport] = useState("Profit & Loss Statement");
@@ -1063,6 +1065,9 @@ function App() {
               <p>{titles[page][1]}</p>
             </div>
             {!["finance", "consolidated", "profit-loss", "balance-sheet", "companies"].includes(page) && <div className="heading-actions">
+              {page === "chart-accounts" && canWrite && <button className="btn account-reset-danger"
+                disabled={group || !current || !accountsQ.isSuccess || !accounts.length}
+                onClick={() => setAccountResetTarget({ id: company, name: current.name })}>Reset</button>}
               {page === "chart-accounts" && canWrite && <button className="btn"
                 disabled={group || !current}
                 onClick={() => setAccountImportTarget({ id: company, name: current.name })}>
@@ -2856,7 +2861,7 @@ function App() {
                     <GroupedAccountsTable accounts={accounts} categories={accountCategories}
                       filter={accountCategoryFilter} search={search}
                       canEdit={canWrite && !group && accountsQ.isSuccess}
-                      onAdd={categoryId => setModal({ kind: "account", categoryId })}
+                      onAdd={(categoryId, parentAccount) => setModal({ kind: "account", categoryId, parentAccount })}
                       onEdit={record => setModal({ kind: "account-edit", record })} />}
                   </>
                 ) : (
@@ -3333,6 +3338,13 @@ function App() {
           </div>
         </div>
       )}
+      {accountResetTarget && <AccountResetDialog
+        companyId={accountResetTarget.id} companyName={accountResetTarget.name}
+        onClose={() => setAccountResetTarget(null)}
+        onReset={count => {
+          refresh(); setAccountCategoryFilter("all"); setSearch(""); setAccountResetTarget(null);
+          notify(`${count} accounts deleted. Account categories have been kept.`);
+        }} />}
       {accountImportTarget && <AccountImportDialog
         companyId={accountImportTarget.id} companyName={accountImportTarget.name}
         onClose={() => setAccountImportTarget(null)}
@@ -3900,7 +3912,7 @@ function Modal({
         url = "/api/budgets";
       } else if (kind === "account") {
         url = "/api/accounts";
-        body = { ...v, category_id: v.category_id ? Number(v.category_id) : null };
+        body = { ...v, category_id: v.category_id ? Number(v.category_id) : null, parent_code: v.parent_code || null };
       } else if (kind === "tax") {
         url = "/api/tax";
       } else if (kind === "intercompany") {
@@ -4567,7 +4579,14 @@ function Modal({
                     "revenue",
                     "cost",
                     "expense",
-                  ])}
+                  ], modal.parentAccount?.type)}
+                  {select("parent_code", "Parent account", [
+                    { value: "", label: "No parent (top-level account)" },
+                    ...accounts.map((a: any) => ({
+                      value: a.code, label: `${a.code} · ${a.name} (${a.type})`,
+                    })),
+                  ], modal.parentAccount?.code ?? "")}
+                  <small className="full-field form-hint">A child account must use the same ledger classification as its parent.</small>
                 </>
               )}
               {kind === "tax" && (

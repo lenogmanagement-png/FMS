@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
+import { accountHierarchy } from "./account-hierarchy";
 
 type Category = { id: number; name: string };
-type Account = { id: number; code: string; name: string; type: string; active: boolean; category_id: number | null };
+type Account = { id: number; code: string; name: string; type: string; active: boolean; category_id: number | null; parent_code?: string | null; company_id?: number };
 
 export function GroupedAccountsTable({ accounts, categories, filter, search, canEdit, onAdd, onEdit }: {
   accounts: Account[];
@@ -10,7 +11,7 @@ export function GroupedAccountsTable({ accounts, categories, filter, search, can
   filter: string;
   search: string;
   canEdit: boolean;
-  onAdd: (id: number | null) => void;
+  onAdd: (id: number | null, parent?: Account) => void;
   onEdit: (account: Account) => void;
 }) {
   const [collapsed, setCollapsed] = useState<Set<number | null>>(() => new Set());
@@ -28,10 +29,9 @@ export function GroupedAccountsTable({ accounts, categories, filter, search, can
       {groups.map(category => {
         const expanded = !collapsed.has(category.id);
         const Chevron = expanded ? ChevronDown : ChevronRight;
-        const rows = accounts.filter(a =>
-          (a.category_id ?? null) === category.id &&
-          `${a.code} ${a.name}`.toLowerCase().includes(search.toLowerCase()),
-        ).sort((a, b) => a.code.localeCompare(b.code));
+        const rows = accountHierarchy(accounts.filter(a =>
+          (a.category_id ?? null) === category.id,
+        ), search);
         return <tbody key={category.id ?? "uncategorized"} aria-label={category.name}>
           <tr className="account-category-row">
             <th scope="rowgroup" colSpan={4}>
@@ -54,12 +54,22 @@ export function GroupedAccountsTable({ accounts, categories, filter, search, can
                 onAdd(category.id);
               }}>Add account</button>}</td>
           </tr>
-          {expanded && (rows.length ? rows.map(account => <tr key={account.id}>
+          {expanded && (rows.length ? rows.map(({ account, depth, hasChildren }) => <tr key={account.id}
+            data-account-code={account.code} data-depth={depth}>
             <td><strong>{account.code}</strong></td>
-            <td className="account-child-name">{account.name}</td>
+            <td className="account-child-name" style={{ paddingLeft: 16 + depth * 24 }}>
+              <span>{depth > 0 && <span aria-hidden="true">↳ </span>}{account.name}</span>
+              <small className="account-parent-label">
+                {account.parent_code ? `Child of ${account.parent_code}` : hasChildren ? "Parent account" : "Top-level account"}
+              </small>
+            </td>
             <td className="capitalize">{account.type}</td>
             <td>{account.active ? "Active" : "Inactive"}</td>
-            <td>{canEdit && <button className="text-link" onClick={() => onEdit(account)}>Edit account</button>}</td>
+            <td>{canEdit && <div className="account-row-actions">
+              <button className="text-link" onClick={() => onEdit(account)}>Edit account</button>
+              <button className="text-link" aria-label={`Add child account under ${account.code}`}
+                onClick={() => onAdd(category.id, account)}>Add child</button>
+            </div>}</td>
           </tr>) : <tr><td colSpan={5} className="account-category-empty">
             {search ? "No matching accounts in this category." : "No accounts in this category yet."}
           </td></tr>)}

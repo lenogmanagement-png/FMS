@@ -1,6 +1,7 @@
 import { test, expect } from "@playwright/test";
 import fs from "node:fs/promises";
 import ExcelJS from "exceljs";
+import { query } from "../server/db";
 
 const fixture = "attached_assets/Chart_of_Account_(9)_1795493968389.xlsx";
 test("preview, reset, cancel and confirmed categorized import using the supplied workbook", async ({ page, request }) => {
@@ -68,6 +69,10 @@ test("preview, reset, cancel and confirmed categorized import using the supplied
     const table = page.getByRole("table", { name: "Chart of accounts by category" });
     await expect(table.locator('tbody[aria-label="Capital"]')).toContainText("100-0000");
     await expect(table.locator('tbody[aria-label="Tax"]')).toContainText("TAX");
+    await expect(table.locator('[data-account-code="200-0000"]')).toHaveAttribute("data-depth", "0");
+    await expect(table.locator('[data-account-code="200-1000"]')).toHaveAttribute("data-depth", "1");
+    await expect(table.locator('[data-account-code="200-1001"]')).toHaveAttribute("data-depth", "1");
+    await expect(table.locator('[data-account-code="200-1001"]')).toContainText("Child of 200-0000");
     expect((await (await page.request.post(`/api/account-imports/${third.id}/confirm?${scope}`)).json()).inserted).toBe(252);
     expect((await getAccounts()).length).toBe(accounts.length);
     await page.getByRole("button", { name: "Import accounts", exact: true }).click();
@@ -75,13 +80,81 @@ test("preview, reset, cancel and confirmed categorized import using the supplied
     expect(duplicate.rows.every((r: any) => r.action === "Skip")).toBe(true);
     await expect(dialog.getByRole("button", { name: "Confirm import", exact: true })).toBeDisabled();
     await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+    await table.getByRole("button", { name: "Add child account under 200-1000", exact: true }).click();
+    await expect(page.locator('.modal select[name="parent_code"]')).toHaveValue("200-1000");
+    await expect(page.locator('.modal select[name="category_id"]')).toHaveValue("3");
+    await expect(page.locator('.modal select[name="type"]')).toHaveValue("asset");
+    await page.locator('.modal input[name="code"]').fill("200-1099");
+    await page.locator('.modal input[name="name"]').fill("Test Child Account");
+    await page.locator('.modal button[type="submit"]').click();
+    await expect(page.locator(".modal")).toHaveCount(0);
+    await expect(table.locator('[data-account-code="200-1099"]')).toHaveAttribute("data-depth", "2");
+    const created = (await getAccounts()).find((a: any) => a.code === "200-1099");
+    expect(created.parent_code).toBe("200-1000");
+    const badParent = await page.request.post(`/api/accounts?${scope}`, {
+      data: { code: "200-1098", name: "Invalid Parent Test", type: "equity", parent_code: "200-1000", category_id: 3 },
+    });
+    expect(badParent.ok()).toBe(false);
+    const cycle = await page.request.patch(`/api/accounts/${accounts.find((a: any) => a.code === "200-1000").id}?${scope}`, {
+      data: { name: "ERP SOFTWARE DEVELOPMENT", parent_code: "200-1099", active: true, category_id: 3 },
+    });
+    expect(cycle.ok()).toBe(false);
+    await page.screenshot({ path: "test-results/account-hierarchy.png" });
     await request.post("/api/auth/login", { data: { email: "auditor@lenog.demo", password: "LenogDemo2026!" } });
     const forbidden = await request.post("/api/account-imports/preview?company=1", {
       multipart: { file: { name: "accounts.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: await fs.readFile(fixture) } },
     });
     expect(forbidden.status()).toBe(403);
     await page.reload();
-    expect((await getAccounts()).length).toBe(accounts.length);
+    expect((await getAccounts()).length).toBe(accounts.length + 1);
+    await page.locator(".company-selector").click();
+    await page.locator(".company-dropdown").getByRole("button", { name: new RegExp(code) }).click();
+    await page.locator("nav").getByRole("button", { name: "Chart of Accounts", exact: true }).click();
+    const reset = page.getByRole("button", { name: "Reset", exact: true });
+    await reset.click();
+    const warning = page.getByRole("alertdialog");
+    await expect(warning).toContainText(company.name);
+    await warning.getByRole("button", { name: "Cancel", exact: true }).click();
+    expect((await getAccounts()).length).toBe(accounts.length + 1);
+    await reset.click();
+    await warning.getByRole("button", { name: "Continue to confirmation" }).click();
+    await expect(warning.getByRole("button", { name: "Delete all accounts" })).toBeDisabled();
+    await warning.getByLabel(/Type RESET/).fill("RESET");
+    await page.screenshot({ path: "test-results/account-reset-confirmation.png" });
+    await warning.getByRole("button", { name: "Delete all accounts" }).click();
+    await expect(warning.getByRole("alert")).toContainText("Reset blocked");
+    expect((await getAccounts()).length).toBe(accounts.length + 1);
+    await warning.getByRole("button", { name: "Cancel", exact: true }).click();
+    // Remove only the unused default bank link in this isolated test fixture.
+    await query("DELETE FROM bank_accounts WHERE company_id=$1", [company.id]);
+    const otherBefore = await (await page.request.get("/api/accounts?company=1")).json();
+    const categoriesBefore = await (await page.request.get("/api/account-categories")).json();
+    expect((await request.post(`/api/accounts/reset-preview?${scope}`)).status()).toBe(403);
+    expect((await page.request.post("/api/accounts/reset-preview?company=all")).ok()).toBe(false);
+    await reset.click();
+    await warning.getByRole("button", { name: "Continue to confirmation" }).click();
+    await warning.getByRole("button", { name: "Cancel", exact: true }).click();
+    expect((await getAccounts()).length).toBe(accounts.length + 1);
+    await reset.click();
+    const previewResponse = page.waitForResponse(r => r.url().includes("/accounts/reset-preview"));
+    await warning.getByRole("button", { name: "Continue to confirmation" }).click();
+    const resetPreview = await (await previewResponse).json();
+    expect((await page.request.post(`/api/accounts/reset?${scope}`, {
+      data: { previewId: resetPreview.id, confirmation: "no" },
+    })).ok()).toBe(false);
+    await warning.getByLabel(/Type RESET/).fill("RESET");
+    await warning.getByRole("button", { name: "Delete all accounts" }).click();
+    await expect(warning).toHaveCount(0);
+    await expect(reset).toBeDisabled();
+    expect(await getAccounts()).toEqual([]);
+    expect(await (await page.request.get("/api/accounts?company=1")).json()).toEqual(otherBefore);
+    expect(await (await page.request.get("/api/account-categories")).json()).toEqual(categoriesBefore);
+    expect((await page.request.post(`/api/accounts/reset?${scope}`, {
+      data: { previewId: resetPreview.id, confirmation: "RESET" },
+    })).ok()).toBe(true);
+    expect((await page.request.post(`/api/account-imports/${third.id}/confirm?${scope}`)).status()).toBe(404);
+    await page.reload();
+    expect(await getAccounts()).toEqual([]);
   } finally {
     const archived = await page.request.patch(`/api/companies/${company.id}`, { data: { ...company, active: false } });
     expect(archived.ok()).toBe(true);

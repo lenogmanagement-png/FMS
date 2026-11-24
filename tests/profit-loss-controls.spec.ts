@@ -30,6 +30,10 @@ test("Profit and Loss controls expand all parents and filter zero months", async
   const table = page.getByRole("table", { name: "Profit and Loss account categories" });
   const zero = page.getByRole("checkbox", { name: "Include zero", exact: true });
   await expect(zero).toBeChecked();
+  const yearBounds = await page.getByLabel("Financial year", { exact: true }).boundingBox();
+  const collapseBounds = await page.getByRole("button", { name: "Collapse all", exact: true }).boundingBox();
+  expect(Math.abs(yearBounds!.height - collapseBounds!.height)).toBeLessThan(1);
+  expect(Math.abs(yearBounds!.y - collapseBounds!.y)).toBeLessThan(1);
   const buttonFontSize = await page.getByRole("button", { name: "Collapse all", exact: true })
     .evaluate(element => getComputedStyle(element).fontSize);
   for (const name of ["Fiscal Year", "Include zero"]) {

@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import { GroupedAccountsTable } from "./GroupedAccountsTable";
 
 const categoryNames = ["Sales", "Sales Adjustment", "Cost of Goods Sold", "Other Income", "Expenses", "Tax"];
@@ -10,14 +11,31 @@ async function load(path: string) {
   return response.json();
 }
 
-export function ProfitLossCategories({ companyId, year, onYearChange }: { companyId: number; year: number; onYearChange: (year: number) => void }) {
+export function ProfitLossCategories({ companyId, year, onYearChange, fiscalYear, onFiscalYearChange }: {
+  companyId: number; year: number; onYearChange: (year: number) => void;
+  fiscalYear: boolean; onFiscalYearChange: (enabled: boolean) => void;
+}) {
+  const [includeZero, setIncludeZero] = useState(true);
+  const [allExpanded, setAllExpanded] = useState(true);
+  const [parentExpansion, setParentExpansion] = useState<{ expanded: boolean; revision: number }>();
   return <>
+    <div className="profit-loss-controls">
     <label className="field profit-loss-year"><span>Financial year</span>
-      <select aria-label="Financial year" value={year} onChange={event => onYearChange(Number(event.target.value))}>
-        {Array.from(new Set([2025, 2026, 2027, year])).sort((a, b) => a - b).map(value => <option key={value} value={value}>{value}</option>)}
+      <select aria-label="Financial year" value={year} disabled={fiscalYear} onChange={event => onYearChange(Number(event.target.value))}>
+        {Array.from({ length: 101 }, (_, index) => 2000 + index).map(value => <option key={value} value={value}>{value}</option>)}
       </select>
     </label>
-    <ReportAccountCategories companyId={companyId} report="Profit and Loss" names={categoryNames} monthlyYear={year} />
+    <label className="profit-loss-zero"><input type="checkbox" checked={fiscalYear}
+      onChange={event => onFiscalYearChange(event.target.checked)} /> Fiscal Year</label>
+    <button className="btn" type="button" onClick={() =>
+      setParentExpansion(previous => ({ expanded: !allExpanded, revision: (previous?.revision ?? 0) + 1 }))}>
+      {allExpanded ? "Collapse all" : "Expand all"}
+    </button>
+    <label className="profit-loss-zero"><input type="checkbox" checked={includeZero}
+      onChange={event => setIncludeZero(event.target.checked)} /> Include zero</label>
+    </div>
+    <ReportAccountCategories companyId={companyId} report="Profit and Loss" names={categoryNames} monthlyYear={year}
+      fiscalYear={fiscalYear} includeZero={includeZero} parentExpansion={parentExpansion} onExpansionChange={setAllExpanded} />
   </>;
 }
 
@@ -25,10 +43,14 @@ export function BalanceSheetCategories({ companyId }: { companyId: number }) {
   return <ReportAccountCategories companyId={companyId} report="Balance Sheet" names={balanceSheetNames} />;
 }
 
-function ReportAccountCategories({ companyId, report, names, monthlyYear }: { companyId: number; report: string; names: string[]; monthlyYear?: number }) {
+function ReportAccountCategories({ companyId, report, names, monthlyYear, fiscalYear = false, includeZero = true, parentExpansion, onExpansionChange }: {
+  companyId: number; report: string; names: string[]; monthlyYear?: number; includeZero?: boolean;
+  parentExpansion?: { expanded: boolean; revision: number }; onExpansionChange?: (expanded: boolean) => void;
+  fiscalYear?: boolean;
+}) {
   const monthly = useQuery({
-    queryKey: ["profit-loss-monthly", String(companyId), monthlyYear],
-    queryFn: () => load(`/api/profit-loss/monthly?company=${companyId}&year=${monthlyYear}`),
+    queryKey: ["profit-loss-monthly", String(companyId), fiscalYear ? "fiscal" : monthlyYear],
+    queryFn: () => load(`/api/profit-loss/monthly?company=${companyId}&${fiscalYear ? "fiscalYear=true" : `year=${monthlyYear}`}`),
     enabled: monthlyYear !== undefined,
   });
   const accounts = useQuery({
@@ -46,10 +68,14 @@ function ReportAccountCategories({ companyId, report, names, monthlyYear }: { co
   if (ordered.some(c => !c)) return <p role="alert">A required {report} category is missing from Chart of Accounts.</p>;
   const displayed = ordered.map(c => c.name === "Other Assets" ? { ...c, name: "Other Asset" } : c);
   return <>
+    {fiscalYear && monthly.data?.period && <p className="profit-loss-period" role="status" aria-label="Fiscal year period">
+      Current fiscal year: <strong>{monthly.data.period.label}</strong> · Company year end: {monthly.data.period.yearEnd}
+    </p>}
     {report !== "Profit and Loss" && <p>Accounts from Chart of Accounts, grouped by your {report} categories. Financial amounts are not configured yet.</p>}
     <GroupedAccountsTable accounts={accounts.data} categories={displayed} filter="all" search=""
       canEdit={false} onAdd={() => {}} onEdit={() => {}} includeUncategorized={false}
       showParentSubtotals={report === "Profit and Loss"}
+      includeZero={includeZero} parentExpansion={parentExpansion} onExpansionChange={onExpansionChange}
       accountSubtotalLabels={report === "Profit and Loss" ? {
         ...(accounts.data.some((a: any) => a.code === "601-0000" && a.category_id === 9)
           ? { "601-0000": "Total Trading" } : {}),

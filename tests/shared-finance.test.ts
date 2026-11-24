@@ -88,6 +88,30 @@ describe("universal Chart of Accounts", () => {
 });
 
 describe("Total Sales", () => {
+  it("loads company fiscal balances across years and excludes dates outside the period", async () => {
+    await db.query("UPDATE companies SET year_end=CASE WHEN id=1 THEN '30/06' ELSE '31/03' END");
+    for (const [companyId, date, amount] of [
+      [1, "2026-06-30", "900"], [1, "2026-07-01", "10"],
+      [1, "2027-01-01", "20"], [1, "2027-06-30", "30"], [1, "2027-07-01", "800"],
+      [2, "2026-04-01", "40"], [2, "2027-03-31", "50"], [2, "2027-04-01", "700"],
+    ] as const) {
+      await journal(db, companyId, `${companyId}-${date}`, date, "Fiscal test", [
+        { code: "980-1000", debit: "0", credit: amount }, { code: "1000", debit: amount, credit: "0" },
+      ], 1);
+    }
+    const options = { fiscalYear: true, now: new Date("2026-11-24T12:00:00Z") };
+    const first = await loadMonthlyProfitLoss(db, 1, 2000, options);
+    expect(first.period.start).toBe("2026-07-01");
+    expect(first.salesTotals).toEqual(["10.00", ...Array(5).fill("0.00"), "20.00", ...Array(4).fill("0.00"), "30.00"]);
+    expect(first.netProfitAfterTaxTotals).toEqual(first.salesTotals);
+    expect((await loadMonthlyProfitLoss(db, 1, 2100, options)).salesTotals).toEqual(first.salesTotals);
+    const second = await loadMonthlyProfitLoss(db, 2, 2000, options);
+    expect(second.period.start).toBe("2026-04-01");
+    expect(second.salesTotals).toEqual(["40.00", ...Array(10).fill("0.00"), "50.00"]);
+    const calendar = await loadMonthlyProfitLoss(db, 1, 2026);
+    expect(calendar.salesTotals[5]).toBe("900.00");
+    expect(calendar.salesTotals[6]).toBe("10.00");
+  });
   it("totals tax direct postings once across parent and child accounts", () => {
     const result = buildMonthlyProfitLoss([
       { code: "tax-parent", parent_code: null, category_id: 12 },

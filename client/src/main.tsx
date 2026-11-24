@@ -305,6 +305,7 @@ function App() {
   const [company, setCompany] = useState("1"),
     [page, setPage] = useState("dashboard"),
     [year, setYear] = useState(2026),
+    [profitLossFiscalYear, setProfitLossFiscalYear] = useState(false),
     [month, setMonth] = useState(11),
     [periodOpen, setPeriodOpen] = useState(false),
     [companyOpen, setCompanyOpen] = useState(false),
@@ -1314,7 +1315,8 @@ function App() {
               {companiesQ.isPending ? <p role="status">Loading companies…</p> :
                 companiesQ.isError ? <p role="alert">Unable to load company tabs.</p> :
                 <CompanyReportTabs companies={companies} selected={company} onSelect={setCompany} report="Profit and Loss" showCompanyTitle={false}
-                  renderContent={selectedCompany => <ProfitLossCategories key={selectedCompany.id} companyId={selectedCompany.id} year={year} onYearChange={setYear} />} />}
+                  renderContent={selectedCompany => <ProfitLossCategories key={selectedCompany.id} companyId={selectedCompany.id} year={year} onYearChange={setYear}
+                    fiscalYear={profitLossFiscalYear} onFiscalYearChange={setProfitLossFiscalYear} />} />}
               <button className="btn" onClick={() => go("finance")}>Back to Finance</button>
             </section>
           )}

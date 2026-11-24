@@ -20,11 +20,23 @@ Profit and Loss uses these account categories in this exact order: Sales, Sales 
 
 **How to apply:** Reflect the selected company's Chart of Accounts category assignments. Do not substitute ledger classifications for these categories or infer additional financial formulas from this category-only request.
 
-Profit and Loss shows twelve calendar-month columns, January through December, based on the selected year.
+By default, Profit and Loss shows twelve calendar-month columns, January through December, based on the selected year.
 
 **Why:** The user requested twelve monthly columns tied to year selection.
 
 **How to apply:** Keep the full year's columns visible through horizontal scrolling; a selected dashboard month must not shorten this report. Monthly figures now come from each company's posted ledger, never another company's balances.
+
+Fiscal Year mode ignores and disables Financial Year selection and uses the selected company's year-end setting.
+
+**Why:** The user explicitly asked for company-specific fiscal reporting independent of the Financial Year field.
+
+**How to apply:** Use the fiscal year containing today's Malaysia date, show its actual date range and month labels, and retain this mode when switching companies. Turning it off restores the previously selected calendar year. Fiscal mode must not change the saved company year-end.
+
+Profit and Loss has Expand/Collapse all and Include zero controls beside Financial year. Include zero starts checked.
+
+**Why:** The user asked to show/hide child accounts globally and optionally omit zero-value rows.
+
+**How to apply:** A row is zero only when every month's balance is zero, not when the year's sum is zero. Keep ancestor headings necessary to navigate non-zero children whose balances offset; suppress zero subtotal rows. Filtering changes display only, never financial calculations.
 
 Profit and Loss includes “Total Sales” after Sales and “Total Sales Adjustment” after Sales Adjustment, summed separately for each month of the selected year.
 

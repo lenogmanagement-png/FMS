@@ -1,11 +1,12 @@
-import { Fragment, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { accountHierarchy } from "./account-hierarchy";
+import { hasNonZeroMonths, nonZeroReportRows } from "./report-row-visibility";
 
 type Category = { id: number; name: string };
 type Account = { id: number; code: string; name: string; type: string; active: boolean; category_id: number | null; parent_code?: string | null; company_id?: number };
 
-export function GroupedAccountsTable({ accounts, categories, filter, search, canEdit, onAdd, onEdit, includeUncategorized = true, tableLabel = "Chart of accounts by category", monthlyYear, showAccountDescription = true, monthlyValues, accountSubtotalLabels = {}, showParentSubtotals = false }: {
+export function GroupedAccountsTable({ accounts, categories, filter, search, canEdit, onAdd, onEdit, includeUncategorized = true, tableLabel = "Chart of accounts by category", monthlyYear, showAccountDescription = true, monthlyValues, accountSubtotalLabels = {}, showParentSubtotals = false, includeZero = true, parentExpansion, onExpansionChange }: {
   accounts: Account[];
   categories: Category[];
   filter: string;
@@ -17,9 +18,13 @@ export function GroupedAccountsTable({ accounts, categories, filter, search, can
   tableLabel?: string;
   monthlyYear?: number;
   showAccountDescription?: boolean;
-  monthlyValues?: { accounts: Record<string, string[]>; salesTotals: string[]; salesAdjustmentTotals: string[]; salesAndAdjustmentsTotals: string[]; costOfGoodsSoldTotals: string[]; expenseTotals: string[]; grossProfitTotals: string[]; netProfitBeforeTaxTotals: string[]; taxTotals: string[]; netProfitAfterTaxTotals: string[] };
+  // Fiscal month headings come from the server's company-specific period.
+  monthlyValues?: { accounts: Record<string, string[]>; salesTotals: string[]; salesAdjustmentTotals: string[]; salesAndAdjustmentsTotals: string[]; costOfGoodsSoldTotals: string[]; expenseTotals: string[]; grossProfitTotals: string[]; netProfitBeforeTaxTotals: string[]; taxTotals: string[]; netProfitAfterTaxTotals: string[]; monthLabels?: string[] };
   accountSubtotalLabels?: Record<string, string>;
   showParentSubtotals?: boolean;
+  includeZero?: boolean;
+  parentExpansion?: { expanded: boolean; revision: number };
+  onExpansionChange?: (expanded: boolean) => void;
 }) {
   const months = monthlyYear === undefined ? [] : ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   const formatAmount = (value: string) => Number(value).toLocaleString("en-MY", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -28,6 +33,18 @@ export function GroupedAccountsTable({ accounts, categories, filter, search, can
     {values ? formatAmount(values[index]) : "—"}</td>);
   const [collapsed, setCollapsed] = useState<Set<number | null>>(() => new Set());
   const [collapsedParents, setCollapsedParents] = useState<Set<number>>(() => new Set());
+  const showValues = (values?: string[]) => includeZero || hasNonZeroMonths(values);
+  useEffect(() => {
+    if (!parentExpansion) return;
+    setCollapsedParents(parentExpansion.expanded ? new Set() : new Set(accounts.map(a => a.id)));
+    setCollapsed(new Set());
+  }, [parentExpansion, accounts]);
+  useEffect(() => {
+    if (!onExpansionChange) return;
+    const parentCodes = new Set(accounts.filter(a => a.parent_code).map(a => `${a.company_id}:${a.category_id}:${a.parent_code}`));
+    const parents = accounts.filter(a => parentCodes.has(`${a.company_id}:${a.category_id}:${a.code}`));
+    onExpansionChange(collapsed.size === 0 && !parents.some(a => collapsedParents.has(a.id)));
+  }, [accounts, collapsed, collapsedParents, onExpansionChange]);
   const toggleParent = (id: number) => setCollapsedParents(previous => {
     const next = new Set(previous);
     if (next.has(id)) next.delete(id);
@@ -45,14 +62,15 @@ export function GroupedAccountsTable({ accounts, categories, filter, search, can
   return <div className="grouped-accounts-scroll">
     <table className={`grouped-accounts${months.length ? " monthly-accounts" : ""}`} aria-label={tableLabel}>
       <thead><tr><th>GL Code</th><th>Account name</th>
-        {months.length ? months.map(month => <th key={month} className="account-month-cell" scope="col">{month} {monthlyYear}</th>) : <><th>Account type</th><th>Status</th></>}
+        {months.length ? months.map((month, index) => <th key={month} className="account-month-cell" scope="col">{monthlyValues?.monthLabels?.[index] ?? `${month} ${monthlyYear}`}</th>) : <><th>Account type</th><th>Status</th></>}
         {canEdit && <th>Actions</th>}</tr></thead>
       {groups.map(category => {
         const expanded = !collapsed.has(category.id);
         const Chevron = expanded ? ChevronDown : ChevronRight;
-        const rows = accountHierarchy(accounts.filter(a =>
+        const allRows = accountHierarchy(accounts.filter(a =>
           (a.category_id ?? null) === category.id,
         ), search);
+        const rows = includeZero || !monthlyValues ? allRows : nonZeroReportRows(allRows, monthlyValues.accounts);
         let hiddenDepth: number | null = null;
         const visibleRows = rows.filter(({ account, depth }) => {
           if (hiddenDepth !== null && depth > hiddenDepth) return false;
@@ -124,47 +142,47 @@ export function GroupedAccountsTable({ accounts, categories, filter, search, can
                 }}>Add child</button>
             </div></td>}
           </tr>
-            {monthlyValues && months.length > 0 && (subtotalsAfter.get(account.id) ?? []).map(subtotal =>
+            {monthlyValues && months.length > 0 && (subtotalsAfter.get(account.id) ?? []).filter(subtotal => showValues(monthlyValues.accounts[subtotal.code])).map(subtotal =>
               <tr key={subtotal.code} className="account-subtotal-row" data-subtotal-for={subtotal.code}>
                 <th scope="row" colSpan={2} style={{ paddingLeft: 16 + subtotal.depth * 24 }}>{subtotal.label}</th>
                 {monthlyCells(monthlyValues.accounts[subtotal.code])}
               </tr>)}
           </Fragment>) : <tr><td colSpan={(months.length ? 14 : 4) + (canEdit ? 1 : 0)} className="account-category-empty">
-            {search ? "No matching accounts in this category." : "No accounts in this category yet."}
+            {!includeZero && allRows.length ? "No non-zero accounts for the selected year." : search ? "No matching accounts in this category." : "No accounts in this category yet."}
           </td></tr>)}
-          {monthlyValues && months.length > 0 && category.name === "Sales" && <tr className="account-subtotal-row">
+          {monthlyValues && months.length > 0 && category.name === "Sales" && showValues(monthlyValues.salesTotals) && <tr className="account-subtotal-row">
             <th scope="row" colSpan={2}>Total Sales</th>
             {monthlyCells(monthlyValues.salesTotals)}
           </tr>}
-          {monthlyValues && months.length > 0 && category.name === "Sales Adjustment" && <tr className="account-subtotal-row">
+          {monthlyValues && months.length > 0 && category.name === "Sales Adjustment" && showValues(monthlyValues.salesAdjustmentTotals) && <tr className="account-subtotal-row">
             <th scope="row" colSpan={2}>Total Sales Adjustment</th>
             {monthlyCells(monthlyValues.salesAdjustmentTotals)}
           </tr>}
-          {monthlyValues && months.length > 0 && category.name === "Sales Adjustment" && <tr className="account-subtotal-row account-combined-total-row">
+          {monthlyValues && months.length > 0 && category.name === "Sales Adjustment" && showValues(monthlyValues.salesAndAdjustmentsTotals) && <tr className="account-subtotal-row account-combined-total-row">
             <th scope="row" colSpan={2}>TOTAL SALES AND ADJUSTMENTS</th>
             {monthlyCells(monthlyValues.salesAndAdjustmentsTotals)}
           </tr>}
-          {monthlyValues && months.length > 0 && category.name === "Cost of Goods Sold" && <tr className="account-subtotal-row" data-category-total="cost-of-goods-sold">
+          {monthlyValues && months.length > 0 && category.name === "Cost of Goods Sold" && showValues(monthlyValues.costOfGoodsSoldTotals) && <tr className="account-subtotal-row" data-category-total="cost-of-goods-sold">
             <th scope="row" colSpan={2}>TOTAL COST OF GOODS SOLD</th>
             {monthlyCells(monthlyValues.costOfGoodsSoldTotals)}
           </tr>}
-          {monthlyValues && months.length > 0 && category.name === "Cost of Goods Sold" && <tr className="account-subtotal-row" data-report-total="gross-profit">
+          {monthlyValues && months.length > 0 && category.name === "Cost of Goods Sold" && showValues(monthlyValues.grossProfitTotals) && <tr className="account-subtotal-row" data-report-total="gross-profit">
             <th scope="row" colSpan={2}>GROSS PROFIT</th>
             {monthlyCells(monthlyValues.grossProfitTotals)}
           </tr>}
-          {monthlyValues && months.length > 0 && category.name === "Expenses" && <tr className="account-subtotal-row" data-category-total="expenses">
+          {monthlyValues && months.length > 0 && category.name === "Expenses" && showValues(monthlyValues.expenseTotals) && <tr className="account-subtotal-row" data-category-total="expenses">
             <th scope="row" colSpan={2}>TOTAL EXPENSE</th>
             {monthlyCells(monthlyValues.expenseTotals)}
           </tr>}
-          {monthlyValues && months.length > 0 && category.name === "Expenses" && <tr className="account-subtotal-row" data-report-total="net-profit-before-tax">
+          {monthlyValues && months.length > 0 && category.name === "Expenses" && showValues(monthlyValues.netProfitBeforeTaxTotals) && <tr className="account-subtotal-row" data-report-total="net-profit-before-tax">
             <th scope="row" colSpan={2}>NET PROFIT BEFORE TAX</th>
             {monthlyCells(monthlyValues.netProfitBeforeTaxTotals)}
           </tr>}
-          {monthlyValues && months.length > 0 && category.name === "Tax" && <tr className="account-subtotal-row" data-category-total="tax">
+          {monthlyValues && months.length > 0 && category.name === "Tax" && showValues(monthlyValues.taxTotals) && <tr className="account-subtotal-row" data-category-total="tax">
             <th scope="row" colSpan={2}>TOTAL TAX</th>
             {monthlyCells(monthlyValues.taxTotals)}
           </tr>}
-          {monthlyValues && months.length > 0 && category.name === "Tax" && <tr className="account-subtotal-row" data-report-total="net-profit-after-tax">
+          {monthlyValues && months.length > 0 && category.name === "Tax" && showValues(monthlyValues.netProfitAfterTaxTotals) && <tr className="account-subtotal-row" data-report-total="net-profit-after-tax">
             <th scope="row" colSpan={2}>NET PROFIT AFTER TAX</th>
             {monthlyCells(monthlyValues.netProfitAfterTaxTotals)}
           </tr>}

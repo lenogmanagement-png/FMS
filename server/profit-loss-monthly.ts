@@ -3,6 +3,7 @@ import { z } from "zod";
 import { transaction } from "./db";
 import type { PoolClient } from "pg";
 import { Decimal, money } from "./money";
+import { reportPeriod } from "./report-period";
 
 type ReportAccount = { code: string; parent_code: string | null; category_id: number };
 type Amount = { code: string; month: number; amount: string };
@@ -63,28 +64,39 @@ export function buildMonthlyProfitLoss(accounts: ReportAccount[], amounts: Amoun
   };
 }
 
-export async function loadMonthlyProfitLoss(db: PoolClient, companyId: number, year: number) {
+export async function loadMonthlyProfitLoss(db: PoolClient, companyId: number, year: number, options: { fiscalYear?: boolean; now?: Date } = {}) {
+    let yearEnd: string | undefined;
+    if (options.fiscalYear) {
+      const company = (await db.query("SELECT year_end FROM companies WHERE id=$1", [companyId])).rows[0];
+      if (!company?.year_end) throw new Error("Set the company's financial year end in Workspace → Companies first.");
+      yearEnd = company.year_end;
+    }
+    const period = reportPeriod(year, yearEnd, options.now);
     const accounts = (await db.query("SELECT code,parent_code,category_id FROM shared_accounts WHERE category_id IN (7,8,9,10,11,12)")).rows;
     const amounts = (await db.query(
-      `SELECT a.code,extract(month FROM j.date)::int AS month,
+      `SELECT a.code,p.month,
         sum(CASE WHEN s.category_id IN (7,8,10) THEN l.credit-l.debit ELSE l.debit-l.credit END)::text AS amount
        FROM journal_lines l
        JOIN journal_entries j ON j.id=l.journal_id AND j.company_id=l.company_id
        JOIN accounts a ON a.id=l.account_id AND a.company_id=l.company_id
        JOIN shared_accounts s ON s.code=a.code
+       JOIN jsonb_to_recordset($4::jsonb) AS p(month int,start_date date,end_date date)
+         ON j.date >= p.start_date AND j.date < p.end_date
        WHERE l.company_id=$1 AND j.date >= $2::date AND j.date < $3::date
          AND s.category_id IN (7,8,9,10,11,12)
-       GROUP BY a.code,extract(month FROM j.date)`,
-      [companyId, `${year}-01-01`, `${year + 1}-01-01`])).rows;
-    return { companyId, year, source: "posted-ledger", ...buildMonthlyProfitLoss(accounts, amounts) };
+       GROUP BY a.code,p.month`,
+      [companyId, period.start, period.endExclusive, JSON.stringify(period.months)])).rows;
+    return { companyId, year: period.year, period, monthLabels: period.months.map(m => m.label),
+      source: "posted-ledger", ...buildMonthlyProfitLoss(accounts, amounts) };
 }
 
 export function profitLossMonthly({ access }: any) {
   const router = Router();
   router.get("/profit-loss/monthly", async (req: any, res) => {
     const [companyId] = await access(req);
-    const year = z.coerce.number().int().min(2000).max(2100).parse(req.query.year);
-    res.json(await transaction(db => loadMonthlyProfitLoss(db, companyId, year)));
+    const fiscalYear = z.enum(["true", "false"]).default("false").parse(req.query.fiscalYear) === "true";
+    const year = fiscalYear ? 0 : z.coerce.number().int().min(2000).max(2100).parse(req.query.year);
+    res.json(await transaction(db => loadMonthlyProfitLoss(db, companyId, year, { fiscalYear })));
   });
   return router;
 }

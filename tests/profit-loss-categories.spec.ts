@@ -11,8 +11,17 @@ test("Profit and Loss retains its category order, month columns and clean accoun
   await expect(page.getByRole("tabpanel").getByRole("heading")).toHaveCount(0);
   await expect(page.getByRole("tabpanel")).not.toContainText("Accounts from Chart of Accounts");
   const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-  for (const year of ["2025", "2027"]) {
+  await expect(page.getByLabel("Financial year", { exact: true }).locator("option")).toHaveCount(101);
+  for (const year of ["2000", "2020", "2035", "2100", "2027"]) {
+    const reportResponse = page.waitForResponse(response => {
+      const url = new URL(response.url());
+      return url.pathname === "/api/profit-loss/monthly" && url.searchParams.get("year") === year;
+    });
     await page.getByLabel("Financial year", { exact: true }).selectOption(year);
+    const response = await reportResponse;
+    expect(response.ok()).toBe(true);
+    expect((await response.json()).year).toBe(Number(year));
+    await expect(page.getByLabel("Financial year", { exact: true })).toHaveValue(year);
     await expect(table.locator("thead .account-month-cell")).toHaveText(months.map(m => `${m} ${year}`));
     await expect(table.locator(".account-category-row .account-month-cell")).toHaveText(Array(72).fill(""));
     await expect(table.locator(".account-category-row .account-month-cell[title]")).toHaveCount(0);

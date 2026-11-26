@@ -122,19 +122,45 @@ const monthParam = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Use a month in Y
   .transform(v => ({ year: Number(v.slice(0, 4)), month: Number(v.slice(5)) }))
   .refine(v => v.year >= 2000 && v.year <= 2100, "Choose a year between 2000 and 2100.");
 
-export function profitLossMonthly({ access, fail }: any) {
+type LoadOptions = Parameters<typeof loadMonthlyProfitLoss>[3];
+
+// Consolidated = straight sum of each company's report (no intercompany eliminations).
+export async function loadConsolidatedProfitLoss(db: PoolClient, companyIds: number[], year: number, options: LoadOptions = {}) {
+  if (options?.fiscalYear && !options.range) {
+    const ends = (await db.query("SELECT DISTINCT year_end FROM companies WHERE id=ANY($1)", [companyIds])).rows.map(r => r.year_end);
+    if (ends.some(e => !e)) throw new RangeError("Set every company's financial year end in Workspace → Companies to view a consolidated fiscal year.");
+    if (ends.length > 1) throw new RangeError("The companies have different financial year ends, so a consolidated fiscal year can't be shown. Untick Fiscal Year or use Custom.");
+  }
+  const reports: Awaited<ReturnType<typeof loadMonthlyProfitLoss>>[] = [];
+  for (const id of companyIds) reports.push(await loadMonthlyProfitLoss(db, id, year, options));
+  const [first] = reports;
+  const sum = (lists: string[][]) => lists[0].map((_, i) => money(lists.reduce((t, l) => t.plus(l[i]), new Decimal(0))));
+  const result: any = { ...first, companyId: "all", companyIds,
+    source: reports.some(r => r.source !== "posted-ledger") ? "posted-ledger+import" : "posted-ledger",
+    importedMonths: reports.flatMap(r => r.importedMonths.map(m => ({ ...m, companyId: r.companyId }))),
+    accounts: Object.fromEntries(Object.keys(first.accounts).map(code => [code, sum(reports.map(r => r.accounts[code]))])) };
+  for (const key of Object.keys(first)) if (key.endsWith("Totals")) result[key] = sum(reports.map(r => (r as any)[key]));
+  return result;
+}
+
+export function profitLossMonthly({ access, accessibleCompanies, fail }: any) {
   const router = Router();
   router.get("/profit-loss/monthly", async (req: any, res) => {
-    const [companyId] = await access(req);
-    if (req.query.from !== undefined || req.query.to !== undefined) {
-      const range = { from: monthParam.parse(req.query.from), to: monthParam.parse(req.query.to) };
-      try {
-        return res.json(await transaction(db => loadMonthlyProfitLoss(db, companyId, range.from.year, { range })));
-      } catch (e) { if (e instanceof RangeError) throw fail(e.message); throw e; }
-    }
-    const fiscalYear = z.enum(["true", "false"]).default("false").parse(req.query.fiscalYear) === "true";
-    const year = fiscalYear ? 0 : z.coerce.number().int().min(2000).max(2100).parse(req.query.year);
-    res.json(await transaction(db => loadMonthlyProfitLoss(db, companyId, year, { fiscalYear })));
+    // "all" consolidates every active company the user can already open individually.
+    const consolidated = req.query.company === "all";
+    const companyIds: number[] = consolidated ? await accessibleCompanies(req) : await access(req);
+    if (!companyIds.length) throw fail("No companies available.", 404);
+    const run = (year: number, options: LoadOptions) => transaction(db => consolidated
+      ? loadConsolidatedProfitLoss(db, companyIds, year, options) : loadMonthlyProfitLoss(db, companyIds[0], year, options));
+    try {
+      if (req.query.from !== undefined || req.query.to !== undefined) {
+        const range = { from: monthParam.parse(req.query.from), to: monthParam.parse(req.query.to) };
+        return res.json(await run(range.from.year, { range }));
+      }
+      const fiscalYear = z.enum(["true", "false"]).default("false").parse(req.query.fiscalYear) === "true";
+      const year = fiscalYear ? 0 : z.coerce.number().int().min(2000).max(2100).parse(req.query.year);
+      res.json(await run(year, { fiscalYear }));
+    } catch (e) { if (e instanceof RangeError) throw fail(e.message); throw e; }
   });
   return router;
 }

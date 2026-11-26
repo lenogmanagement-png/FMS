@@ -87,6 +87,9 @@ import { CompanyFiscalYearDialog } from "./CompanyFiscalYearDialog";
 import { formatCompanyYearEnd } from "./company-year-end";
 import { ProfitLossCategories, BalanceSheetCategories } from "./ProfitLossCategories";
 import type { ProfitLossView } from "./profit-loss-view";
+
+// Pseudo-company for the Profit and Loss "Consolidated" tab (never a real company id).
+const CONSOLIDATED_TAB = { id: 0, name: "Consolidated (all companies)", short_name: "Consolidated" };
 import Decimal from "decimal.js";
 const qc = new QueryClient({
   defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } },
@@ -309,6 +312,7 @@ function App() {
     [page, setPage] = useState("dashboard"),
     [year, setYear] = useState(2026),
     [profitLossFiscalYear, setProfitLossFiscalYear] = useState(false),
+    [profitLossConsolidated, setProfitLossConsolidated] = useState(false),
     [profitLossView, setProfitLossView] = useState<ProfitLossView>(() => {
       const [y, mo] = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kuala_Lumpur", year: "numeric", month: "2-digit" }).format(new Date()).split("-").map(Number);
       return { mode: "monthly", from: { year: y, month: 1 }, to: { year: y, month: mo } };
@@ -1329,8 +1333,13 @@ function App() {
             <section className="panel" aria-label="Profit and Loss workspace">
               {companiesQ.isPending ? <p role="status">Loading companies…</p> :
                 companiesQ.isError ? <p role="alert">Unable to load company tabs.</p> :
-                <CompanyReportTabs companies={companies} selected={company} onSelect={setCompany} report="Profit and Loss" showCompanyTitle={false}
-                  renderContent={selectedCompany => <ProfitLossCategories key={selectedCompany.id} companyId={selectedCompany.id} year={year} onYearChange={setYear}
+                <CompanyReportTabs companies={companies} report="Profit and Loss" showCompanyTitle={false} variant="pill"
+                  leadingTab={companies.length > 1 ? CONSOLIDATED_TAB : undefined}
+                  selected={profitLossConsolidated && companies.length > 1 ? String(CONSOLIDATED_TAB.id) : company}
+                  onSelect={id => { if (id === String(CONSOLIDATED_TAB.id)) setProfitLossConsolidated(true); else { setProfitLossConsolidated(false); setCompany(id); } }}
+                  renderContent={selectedCompany => <ProfitLossCategories key={selectedCompany.id}
+                    companyId={selectedCompany.id === CONSOLIDATED_TAB.id ? "all" : selectedCompany.id} accountsCompanyId={companies[0]?.id}
+                    year={year} onYearChange={setYear}
                     fiscalYear={profitLossFiscalYear} onFiscalYearChange={setProfitLossFiscalYear}
                     view={profitLossView} onViewChange={setProfitLossView} />} />}
               <button className="btn" onClick={() => go("finance")}>Back to Finance</button>

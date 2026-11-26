@@ -238,6 +238,32 @@ main {
   background: var(--lf-primary);
   color: #fff;
 }
+/* Segmented pill bar: one rounded track, borderless tabs, filled active pill. */
+.company-report-tabs-pill {
+  gap: 4px;
+  margin: 16px 16px 0;
+  padding: 4px;
+  border: 1px solid color-mix(in srgb, var(--lf-primary) 35%, var(--border));
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--lf-primary) 5%, transparent);
+}
+.company-report-tabs-pill [role="tab"] {
+  padding: 7px 16px;
+  border: 0;
+  border-radius: 7px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--lf-muted);
+}
+.company-report-tabs-pill [role="tab"]:hover:not([aria-selected="true"]) {
+  color: var(--lf-text);
+  background: color-mix(in srgb, var(--lf-primary) 10%, transparent);
+}
+.company-report-tabs-pill [aria-selected="true"] {
+  background: var(--lf-primary);
+  color: #fff;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.25);
+}
 .company-report-tabs [role="tab"]:focus-visible {
   outline: 2px solid var(--lf-primary);
   outline-offset: 2px;

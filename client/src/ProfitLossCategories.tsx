@@ -22,12 +22,12 @@ const balanceSheetNames = ["Current Asset", "Non-Current Asset", "Other Assets",
 
 async function load(path: string) {
   const response = await fetch(path);
-  if (!response.ok) throw new Error("Unable to load report accounts.");
+  if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error || "Unable to load report accounts.");
   return response.json();
 }
 
-export function ProfitLossCategories({ companyId, year, onYearChange, fiscalYear, onFiscalYearChange, view, onViewChange }: {
-  companyId: number; year: number; onYearChange: (year: number) => void;
+export function ProfitLossCategories({ companyId, accountsCompanyId, year, onYearChange, fiscalYear, onFiscalYearChange, view, onViewChange }: {
+  companyId: number | "all"; accountsCompanyId?: number; year: number; onYearChange: (year: number) => void;
   fiscalYear: boolean; onFiscalYearChange: (enabled: boolean) => void;
   view: ProfitLossView; onViewChange: (view: ProfitLossView) => void;
 }) {
@@ -63,7 +63,7 @@ export function ProfitLossCategories({ companyId, year, onYearChange, fiscalYear
       onChange={event => setIncludeZero(event.target.checked)} /> Include zero</label>
     </div>
     {rangeError ? <p className="profit-loss-period" role="alert">{rangeError}</p> :
-    <ReportAccountCategories companyId={companyId} report="Profit and Loss" names={categoryNames} monthlyYear={year}
+    <ReportAccountCategories companyId={companyId} accountsCompanyId={accountsCompanyId} report="Profit and Loss" names={categoryNames} monthlyYear={year}
       fiscalYear={!custom && fiscalYear} view={view} includeZero={includeZero} parentExpansion={parentExpansion} onExpansionChange={setAllExpanded} />}
   </>;
 }
@@ -72,9 +72,9 @@ export function BalanceSheetCategories({ companyId }: { companyId: number }) {
   return <ReportAccountCategories companyId={companyId} report="Balance Sheet" names={balanceSheetNames} />;
 }
 
-function ReportAccountCategories({ companyId, report, names, monthlyYear, fiscalYear = false, view, includeZero = true, parentExpansion, onExpansionChange }: {
+function ReportAccountCategories({ companyId, accountsCompanyId, report, names, monthlyYear, fiscalYear = false, view, includeZero = true, parentExpansion, onExpansionChange }: {
   view?: ProfitLossView;
-  companyId: number; report: string; names: string[]; monthlyYear?: number; includeZero?: boolean;
+  companyId: number | "all"; accountsCompanyId?: number; report: string; names: string[]; monthlyYear?: number; includeZero?: boolean;
   parentExpansion?: { expanded: boolean; revision: number }; onExpansionChange?: (expanded: boolean) => void;
   fiscalYear?: boolean;
 }) {
@@ -85,15 +85,16 @@ function ReportAccountCategories({ companyId, report, names, monthlyYear, fiscal
     enabled: monthlyYear !== undefined,
   });
   const accounts = useQuery({
-    queryKey: ["accounts", String(companyId)],
-    queryFn: () => load(`/api/accounts?company=${companyId}`),
+    // The chart of accounts is shared, so consolidated uses one company's account list.
+    queryKey: ["accounts", String(accountsCompanyId ?? companyId)],
+    queryFn: () => load(`/api/accounts?company=${accountsCompanyId ?? companyId}`),
   });
   const categories = useQuery({
     queryKey: ["account-categories"],
     queryFn: () => load("/api/account-categories"),
   });
   if (accounts.isPending || categories.isPending || (monthlyYear !== undefined && monthly.isPending)) return <p role="status">Loading account categories…</p>;
-  if (accounts.isError || categories.isError || (monthlyYear !== undefined && monthly.isError)) return <p role="alert">Unable to load accounts or financial figures. <button className="btn"
+  if (accounts.isError || categories.isError || (monthlyYear !== undefined && monthly.isError)) return <p role="alert">{monthly.isError ? (monthly.error as Error).message : "Unable to load accounts or financial figures."} <button className="btn"
     onClick={() => { accounts.refetch(); categories.refetch(); if (monthlyYear !== undefined) monthly.refetch(); }}>Retry</button></p>;
   const ordered = names.map(name => categories.data.find((c: { name: string }) => c.name === name));
   if (ordered.some(c => !c)) return <p role="alert">A required {report} category is missing from Chart of Accounts.</p>;
@@ -107,7 +108,7 @@ function ReportAccountCategories({ companyId, report, names, monthlyYear, fiscal
       Showing <strong>{monthly.data.period.label}</strong>
     </p>}
     {monthly.data?.importedMonths?.length > 0 && <p className="profit-loss-period" role="status" aria-label="Imported figures">
-      Imported from AutoCount: <strong>{monthly.data.importedMonths.map((m: { month: number }) => monthly.data.monthLabels[m.month - 1]).join(", ")}</strong>
+      Imported from AutoCount: <strong>{[...new Set<number>(monthly.data.importedMonths.map((m: { month: number }) => m.month))].sort((a, b) => a - b).map(m => monthly.data.monthLabels[m - 1]).join(", ")}</strong>
       {" "}· Import version {[...new Set(monthly.data.importedMonths.map((m: { versionId: number }) => m.versionId))].join(", ")}
     </p>}
     {report !== "Profit and Loss" && <p>Accounts from Chart of Accounts, grouped by your {report} categories. Financial amounts are not configured yet.</p>}

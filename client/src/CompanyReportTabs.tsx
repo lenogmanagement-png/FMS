@@ -2,18 +2,22 @@ import type { ReactNode } from "react";
 
 type Company = { id: number; name: string; short_name: string };
 
-export function CompanyReportTabs({ companies, selected, onSelect, report, renderContent, showCompanyTitle = true }: {
+export function CompanyReportTabs({ companies: companyList, selected, onSelect, report, renderContent, showCompanyTitle = true, variant = "boxed", leadingTab }: {
   companies: Company[];
+  // Optional extra tab shown before the companies (e.g. Consolidated); passed to renderContent like a company.
+  leadingTab?: Company;
   selected: string;
   onSelect: (id: string) => void;
   report: string;
   renderContent?: (company: Company) => ReactNode;
   showCompanyTitle?: boolean;
+  variant?: "boxed" | "pill";
 }) {
+  const companies = leadingTab && companyList.length ? [leadingTab, ...companyList] : companyList;
   const current = companies.find(c => String(c.id) === selected) ?? companies[0];
   if (!current) return <div className="empty-state"><strong>No companies available</strong><p>Create a company in Workspace → Companies to get started.</p></div>;
   return <>
-    <div className="company-report-tabs" role="tablist" aria-label={`${report} companies`}>
+    <div className={`company-report-tabs${variant === "pill" ? " company-report-tabs-pill" : ""}`} role="tablist" aria-label={`${report} companies`}>
       {companies.map((c, index) => (
         <button key={c.id} type="button" role="tab"
           id={`company-tab-${c.id}`} aria-controls="company-report-panel"

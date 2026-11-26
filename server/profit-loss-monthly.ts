@@ -86,8 +86,36 @@ export async function loadMonthlyProfitLoss(db: PoolClient, companyId: number, y
          AND s.category_id IN (7,8,9,10,11,12)
        GROUP BY a.code,p.month`,
       [companyId, period.start, period.endExclusive, JSON.stringify(period.months)])).rows;
+    // Imported AutoCount figures cover whole calendar months; the newest
+    // version for a month replaces the ledger figures for that month.
+    const calendarMonths = period.months.flatMap(m => {
+      const [y, mo, d] = m.start_date.split("-").map(Number);
+      const [ey, emo, ed] = m.end_date.split("-").map(Number);
+      return d === 1 && ed === 1 && ey * 12 + emo === y * 12 + mo + 1 ? [{ month: m.month, year: y, calendarMonth: mo }] : [];
+    });
+    const imported = (await db.query(
+      `WITH wanted AS (SELECT * FROM jsonb_to_recordset($2::jsonb) AS w(month int,year int,"calendarMonth" int)),
+       latest AS (
+         SELECT DISTINCT ON (w.month) w.month,p.version_id,p.year,p.month AS cm,v.created_at
+         FROM wanted w JOIN profit_loss_import_periods p ON p.company_id=$1 AND p.year=w.year AND p.month=w."calendarMonth"
+         JOIN profit_loss_import_versions v ON v.id=p.version_id
+         ORDER BY w.month,p.version_id DESC)
+       SELECT l.month,l.version_id,l.created_at,
+         COALESCE(json_agg(json_build_object('code',iv.account_code,'amount',iv.amount::text)) FILTER (WHERE iv.account_code IS NOT NULL),'[]') AS rows
+       FROM latest l LEFT JOIN profit_loss_import_values iv
+         ON iv.version_id=l.version_id AND iv.company_id=$1 AND iv.year=l.year AND iv.month=l.cm
+       GROUP BY l.month,l.version_id,l.created_at`,
+      [companyId, JSON.stringify(calendarMonths)])).rows;
+    const importedMonths = new Set(imported.map(r => r.month));
+    const combined = [
+      ...amounts.filter(a => !importedMonths.has(a.month)),
+      ...imported.flatMap(r => r.rows.map((v: any) => ({ code: v.code, month: r.month, amount: v.amount }))),
+    ];
     return { companyId, year: period.year, period, monthLabels: period.months.map(m => m.label),
-      source: "posted-ledger", ...buildMonthlyProfitLoss(accounts, amounts) };
+      source: imported.length ? "posted-ledger+import" : "posted-ledger",
+      importedMonths: imported.map(r => ({ month: r.month, versionId: r.version_id, importedAt: r.created_at }))
+        .sort((a, b) => a.month - b.month),
+      ...buildMonthlyProfitLoss(accounts, combined) };
 }
 
 export function profitLossMonthly({ access }: any) {

@@ -1,4 +1,4 @@
 - [Account category scope](account-category-scope.md) — User-defined categories are classification conditions, not ledger accounts.
-- [Finance category scope](finance-scope.md) — Finance is a separate user-defined category; sub-modules come from the user's requirements.
+- [Finance category scope](finance-scope.md) — Finance is user-defined; P&L rules incl. AutoCount multi-company import semantics.
 - [Explicit demo sign-in](login.md) — Keep sign-in user-initiated, bounded by a timeout, and failures visible.
 - [Preview port recovery](preview-routing.md) — Preserve stale-address recovery; workflow operations can overwrite external port mappings.

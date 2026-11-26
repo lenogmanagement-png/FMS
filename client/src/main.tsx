@@ -81,6 +81,7 @@ import "./brand-theme.css";
 import { CompanyReportTabs } from "./CompanyReportTabs";
 import { GroupedAccountsTable } from "./GroupedAccountsTable";
 import { AccountImportDialog } from "./AccountImportDialog";
+import { ProfitLossImportDialog } from "./ProfitLossImportDialog";
 import { AccountResetDialog } from "./AccountResetDialog";
 import { CompanyFiscalYearDialog } from "./CompanyFiscalYearDialog";
 import { formatCompanyYearEnd } from "./company-year-end";
@@ -328,6 +329,7 @@ function App() {
         code ? "Unable to sign in. Please try again." : "";
     }),
     [accountImportTarget, setAccountImportTarget] = useState<{ id: string; name: string } | null>(null),
+    [profitLossImportOpen, setProfitLossImportOpen] = useState(false),
     [accountResetTarget, setAccountResetTarget] = useState<{ id: string; name: string } | null>(null),
     [companyStatusBusy, setCompanyStatusBusy] = useState<number | null>(null),
     [fiscalYearCompany, setFiscalYearCompany] = useState<any>(null),
@@ -1313,6 +1315,11 @@ function App() {
           )}
           {page === "profit-loss" && (
             <section className="panel" aria-label="Profit and Loss workspace">
+              {me.data.user.role !== "auditor" && companies.length > 0 && <div className="profit-loss-import-bar">
+                <button className="btn primary" type="button" onClick={() => setProfitLossImportOpen(true)}>
+                  <Upload size={14} />Import Profit and Loss
+                </button>
+              </div>}
               {companiesQ.isPending ? <p role="status">Loading companies…</p> :
                 companiesQ.isError ? <p role="alert">Unable to load company tabs.</p> :
                 <CompanyReportTabs companies={companies} selected={company} onSelect={setCompany} report="Profit and Loss" showCompanyTitle={false}
@@ -3398,6 +3405,14 @@ function App() {
         onReset={count => {
           refresh(); setAccountCategoryFilter("all"); setSearch(""); setAccountResetTarget(null);
           notify(`${count} shared accounts deleted for all companies. Category headings have been kept.`);
+        }} />}
+      {profitLossImportOpen && <ProfitLossImportDialog
+        scopeCompanyId={(companies.find((c: any) => String(c.id) === company) ?? companies[0])?.id}
+        onClose={() => setProfitLossImportOpen(false)}
+        onImported={result => {
+          setProfitLossImportOpen(false);
+          queryClient.invalidateQueries({ queryKey: ["profit-loss-monthly"] });
+          notify(`Import version ${result.versionId} saved: ${result.months} company-month${result.months === 1 ? "" : "s"} across ${result.companies} compan${result.companies === 1 ? "y" : "ies"}.`);
         }} />}
       {accountImportTarget && <AccountImportDialog
         companyId={accountImportTarget.id} companyName={accountImportTarget.name}

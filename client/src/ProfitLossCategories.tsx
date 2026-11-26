@@ -71,6 +71,10 @@ function ReportAccountCategories({ companyId, report, names, monthlyYear, fiscal
     {fiscalYear && monthly.data?.period && <p className="profit-loss-period" role="status" aria-label="Fiscal year period">
       Current fiscal year: <strong>{monthly.data.period.label}</strong> · Company year end: {monthly.data.period.yearEnd}
     </p>}
+    {monthly.data?.importedMonths?.length > 0 && <p className="profit-loss-period" role="status" aria-label="Imported figures">
+      Imported from AutoCount: <strong>{monthly.data.importedMonths.map((m: { month: number }) => monthly.data.monthLabels[m.month - 1]).join(", ")}</strong>
+      {" "}· Import version {[...new Set(monthly.data.importedMonths.map((m: { versionId: number }) => m.versionId))].join(", ")}
+    </p>}
     {report !== "Profit and Loss" && <p>Accounts from Chart of Accounts, grouped by your {report} categories. Financial amounts are not configured yet.</p>}
     <GroupedAccountsTable accounts={accounts.data} categories={displayed} filter="all" search=""
       canEdit={false} onAdd={() => {}} onEdit={() => {}} includeUncategorized={false}

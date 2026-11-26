@@ -1,0 +1,131 @@
+import { Router } from "express";
+import crypto from "node:crypto";
+import fs from "node:fs/promises";
+import { z } from "zod";
+import { query, transaction } from "./db";
+import { lockSharedChart } from "./shared-accounts";
+import { parseStatementWorkbook, suggestCompany, type StatementEntry } from "./profit-loss-import-parser";
+
+const MAX_FILES = 20;
+const confirmSchema = z.object({
+  assignments: z.array(z.object({
+    key: z.string(),
+    companyId: z.number().int().positive(),
+    mtd: z.object({ year: z.number().int().min(2000).max(2100), month: z.number().int().min(1).max(12) }).nullable(),
+  })).min(1),
+});
+
+export function profitLossImports({ access, writer, fail, upload, uploadGuard }: any) {
+  const router = Router();
+  // Management sees every company; other roles only the company in scope.
+  const allowedCompanies = (req: any): Promise<number[]> =>
+    access({ ...req, query: { company: "all" } }, true).catch(() => access(req));
+  const companyAccess = async (req: any, companyId: number) => {
+    const [id] = await access({ ...req, query: { company: String(companyId) } });
+    return id as number;
+  };
+
+  router.get("/profit-loss-imports", async (req: any, res) => {
+    const companies = await allowedCompanies(req);
+    res.json(await query(
+      `SELECT v.id,v.created_at,v.filenames,v.company_count,v.period_count,u.name AS created_by
+       FROM profit_loss_import_versions v JOIN users u ON u.id=v.created_by
+       WHERE NOT EXISTS (SELECT 1 FROM profit_loss_import_periods p WHERE p.version_id=v.id AND NOT p.company_id=ANY($1))
+       ORDER BY v.id DESC LIMIT 10`, [companies]));
+  });
+
+  router.post("/profit-loss-imports/preview", uploadGuard, upload.array("files", MAX_FILES), async (req: any, res) => {
+    const files: any[] = req.files ?? [];
+    try {
+      writer(req.user);
+      if (!files.length) throw fail("Choose at least one AutoCount Profit and Loss .xlsx file.");
+      if (files.some(f => !f.originalname.toLowerCase().endsWith(".xlsx"))) throw fail("Only .xlsx files are supported.");
+      const chart = new Map((await query("SELECT code,name,category_id FROM shared_accounts")).map((a: any) => [a.code, a]));
+      const allowed = await allowedCompanies(req);
+      const companies = await query("SELECT id,name,short_name FROM companies WHERE id=ANY($1) ORDER BY id", [allowed]);
+      const entries: StatementEntry[] = [];
+      for (const file of files) {
+        let sheets: StatementEntry[];
+        try { sheets = await parseStatementWorkbook(file.path, file.originalname.slice(0, 180), chart as any); }
+        catch (e: any) { throw fail(`${file.originalname}: unable to read workbook (${e.message}).`); }
+        for (const entry of sheets) {
+          entry.key = crypto.randomUUID();
+          entry.suggestedCompanyId = suggestCompany([entry.filename.replace(/\.xlsx$/i, ""), entry.sheet], companies);
+          entries.push(entry);
+        }
+      }
+      const id = crypto.randomUUID();
+      await query("INSERT INTO profit_loss_import_previews(id,user_id,entries) VALUES($1,$2,$3)", [id, req.user.id, JSON.stringify(entries)]);
+      res.json({ id, entries, companies });
+    } finally {
+      await Promise.all(files.map(f => fs.unlink(f.path).catch(() => {})));
+    }
+  });
+
+  router.delete("/profit-loss-imports/:id", async (req: any, res) => {
+    await query("DELETE FROM profit_loss_import_previews WHERE id=$1 AND user_id=$2 AND result IS NULL", [req.params.id, req.user.id]);
+    res.json({ ok: true });
+  });
+
+  router.post("/profit-loss-imports/:id/confirm", async (req: any, res) => {
+    writer(req.user);
+    const { assignments } = confirmSchema.parse(req.body);
+    for (const a of assignments) await companyAccess(req, a.companyId);
+    const result = await transaction(async db => {
+      // Hold chart definitions steady while figures referencing them are written.
+      await lockSharedChart(db);
+      const preview = (await db.query("SELECT * FROM profit_loss_import_previews WHERE id=$1 AND user_id=$2 FOR UPDATE",
+        [req.params.id, req.user.id])).rows[0];
+      if (!preview) throw fail("Preview not found. Upload the files again.", 404);
+      if (preview.result) return preview.result;
+      if (new Date(preview.expires_at).getTime() <= Date.now()) throw fail("Preview expired. Reset and upload again.", 409);
+      const entries: StatementEntry[] = preview.entries;
+      if (assignments.length !== entries.length || new Set(assignments.map(a => a.key)).size !== entries.length)
+        throw fail("Assign a company to every uploaded statement.");
+      const active = new Set((await db.query("SELECT id FROM companies WHERE active")).rows.map(r => r.id));
+      const chart = new Map((await db.query("SELECT code,category_id FROM shared_accounts")).rows.map(r => [r.code, r.category_id]));
+      const periods = new Map<string, { companyId: number; year: number; month: number; filename: string; entry: StatementEntry; index: number }>();
+      for (const a of assignments) {
+        const entry = entries.find(e => e.key === a.key);
+        if (!entry) throw fail("Preview changed. Reset and upload again.", 409);
+        const label = `${entry.filename} (${entry.sheet})`;
+        if (entry.errors.length || entry.lines.some(l => l.errors.length)) throw fail(`${label} has errors. Correct the file, then Reset and upload again.`);
+        if (!active.has(a.companyId)) throw fail(`${label}: the selected company is disabled.`);
+        if (entry.lines.some(l => chart.get(l.code) !== l.category_id))
+          throw fail("Chart of Accounts changed after preview. Reset and upload again.", 409);
+        const amountColumns = entry.columns.filter(c => c.kind !== "ignored");
+        amountColumns.forEach((column, index) => {
+          const period = column.kind === "mtd" ? a.mtd : { year: column.year!, month: column.month! };
+          if (!period) throw fail(`${label}: choose the month for the M-T-D column.`);
+          const key = `${a.companyId}-${period.year}-${period.month}`;
+          if (periods.has(key)) throw fail(`${label}: the same company and month is included more than once in this upload.`);
+          periods.set(key, { companyId: a.companyId, year: period.year, month: period.month, filename: entry.filename, entry, index });
+        });
+      }
+      const version = (await db.query(
+        "INSERT INTO profit_loss_import_versions(created_by,filenames,company_count,period_count) VALUES($1,$2,$3,$4) RETURNING id",
+        [req.user.id, [...new Set(entries.map(e => e.filename))], new Set(assignments.map(a => a.companyId)).size, periods.size])).rows[0];
+      let values = 0;
+      for (const p of periods.values()) {
+        await db.query("INSERT INTO profit_loss_import_periods(version_id,company_id,year,month,filename) VALUES($1,$2,$3,$4,$5)",
+          [version.id, p.companyId, p.year, p.month, p.filename]);
+        const rows = p.entry.lines.filter(l => Number(l.ownAmounts[p.index]) !== 0);
+        if (rows.length) {
+          await db.query(
+            `INSERT INTO profit_loss_import_values(version_id,company_id,year,month,account_code,amount)
+             SELECT $1,$2,$3,$4,code,amount FROM unnest($5::text[],$6::numeric[]) AS t(code,amount)`,
+            [version.id, p.companyId, p.year, p.month, rows.map(l => l.code), rows.map(l => l.ownAmounts[p.index])]);
+          values += rows.length;
+        }
+      }
+      for (const companyId of new Set(assignments.map(a => a.companyId)))
+        await db.query("INSERT INTO audit_logs(company_id,user_id,action,entity,entity_id) VALUES($1,$2,'Import Profit and Loss','profit_loss_import_version',$3)",
+          [companyId, req.user.id, String(version.id)]);
+      const outcome = { versionId: version.id, companies: new Set(assignments.map(a => a.companyId)).size, months: periods.size, values };
+      await db.query("UPDATE profit_loss_import_previews SET result=$2 WHERE id=$1", [preview.id, JSON.stringify(outcome)]);
+      return outcome;
+    });
+    res.json(result);
+  });
+  return router;
+}

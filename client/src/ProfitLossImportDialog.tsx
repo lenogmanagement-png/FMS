@@ -1,0 +1,190 @@
+import { useRef, useState } from "react";
+
+type Column = { column: number; label: string; kind: "month" | "mtd" | "ignored"; year?: number; month?: number };
+type Line = { row: number; code: string; name: string; depth: number; fileAmounts: string[]; errors: string[] };
+type Check = { label: string; column: string; file: string; calculated: string; matches: boolean };
+type Entry = {
+  key: string; filename: string; sheet: string; columns: Column[]; mtdDefault: { year: number; month: number } | null;
+  lines: Line[]; errors: string[]; warnings: string[]; checks: Check[]; suggestedCompanyId: number | null;
+};
+type Company = { id: number; name: string; short_name: string };
+type Preview = { id: string; entries: Entry[]; companies: Company[] };
+type Assignment = { companyId: number | null; mtd: string };
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const monthValue = (p: { year: number; month: number }) => `${p.year}-${String(p.month).padStart(2, "0")}`;
+const monthLabel = (value: string) => { const [y, m] = value.split("-").map(Number); return `${MONTHS[m - 1]} ${y}`; };
+const formatAmount = (value: string) => Number(value).toLocaleString("en-MY", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+function currentMonth() {
+  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kuala_Lumpur", year: "numeric", month: "2-digit" }).format(new Date());
+  return parts.slice(0, 7);
+}
+
+export function ProfitLossImportDialog({ scopeCompanyId, onClose, onImported }: {
+  scopeCompanyId: number;
+  onClose: () => void;
+  onImported: (result: { versionId: number; companies: number; months: number }) => void;
+}) {
+  const [files, setFiles] = useState<File[]>([]);
+  const [preview, setPreview] = useState<Preview | null>(null);
+  const [assignments, setAssignments] = useState<Record<string, Assignment>>({});
+  const [openEntry, setOpenEntry] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const input = useRef<HTMLInputElement>(null);
+
+  async function request(path: string, method: string, body?: FormData | object) {
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 60000);
+    try {
+      const response = await fetch(`/api/profit-loss-imports${path}?company=${scopeCompanyId}`, {
+        method, signal: controller.signal,
+        ...(body instanceof FormData ? { body } : body ? { body: JSON.stringify(body), headers: { "Content-Type": "application/json" } } : {}),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw Error(result.error || "Import request failed.");
+      return result;
+    } finally { window.clearTimeout(timer); }
+  }
+  async function act(action: () => Promise<void>) {
+    setBusy(true); setError("");
+    try { await action(); }
+    catch (e: any) { setError(e.name === "AbortError" ? "The request timed out. You can retry safely; a confirmed import is never saved twice." : e.message); }
+    finally { setBusy(false); }
+  }
+  async function discard(close: boolean) {
+    if (preview) await request(`/${preview.id}`, "DELETE");
+    setPreview(null); setFiles([]); setAssignments({}); setOpenEntry(null);
+    if (input.current) input.current.value = "";
+    if (close) onClose();
+  }
+  async function upload() {
+    const data = new FormData();
+    files.forEach(f => data.append("files", f));
+    const result: Preview = await request("/preview", "POST", data);
+    setPreview(result);
+    setAssignments(Object.fromEntries(result.entries.map(e => [e.key, {
+      companyId: e.suggestedCompanyId ?? (result.entries.length === 1 ? scopeCompanyId : null),
+      mtd: e.mtdDefault ? monthValue(e.mtdDefault) : currentMonth(),
+    }])));
+    setOpenEntry(result.entries[0]?.key ?? null);
+  }
+
+  const entries = preview?.entries ?? [];
+  const entryInvalid = (e: Entry) => e.errors.length > 0 || e.lines.some(l => l.errors.length > 0);
+  const periodsOf = (e: Entry) => e.columns.filter(c => c.kind !== "ignored")
+    .map(c => c.kind === "mtd" ? assignments[e.key]?.mtd : monthValue({ year: c.year!, month: c.month! }));
+  const duplicates = new Set<string>();
+  const seen = new Set<string>();
+  for (const e of entries) {
+    const companyId = assignments[e.key]?.companyId;
+    if (!companyId) continue;
+    for (const p of periodsOf(e)) { const k = `${companyId}|${p}`; if (seen.has(k)) duplicates.add(e.key); seen.add(k); }
+  }
+  const unassigned = entries.filter(e => !assignments[e.key]?.companyId).length;
+  const invalid = entries.filter(entryInvalid).length;
+  const canConfirm = !!preview && entries.length > 0 && !unassigned && !invalid && !duplicates.size;
+  const companyName = (id: number | null) => preview?.companies.find(c => c.id === id)?.name ?? "";
+
+  return <div className="modal-backdrop">
+    <section className="modal wide account-import-dialog" role="dialog" aria-modal="true" aria-labelledby="pl-import-title">
+      <div className="modal-heading"><div>
+        <h2 id="pl-import-title">Import Profit and Loss</h2>
+        <p><strong>AutoCount Profit and Loss Statement · One or more companies per upload</strong></p>
+      </div></div>
+      <div className="account-import-body">
+        <p>Select one AutoCount Profit and Loss export per company (you can select several files at once). Assign each file to a company, review the preview, then confirm. All files are saved together as one import version.</p>
+        <p>Each confirmed month replaces any earlier imported figures for that company and month. Parent accounts are recalculated from their child accounts, so totals are not double-counted. Nothing is saved until you confirm.</p>
+        <label className="field"><span>AutoCount Excel files (.xlsx)</span>
+          <input ref={input} type="file" accept=".xlsx" multiple disabled={busy || !!preview} aria-label="AutoCount Excel files"
+            onChange={e => { setFiles(Array.from(e.target.files ?? [])); setError(""); }} />
+        </label>
+        {files.length > 1 && !preview && <p>{files.length} files selected.</p>}
+        {error && <p role="alert">{error}</p>}
+        {busy && <p role="status">Processing…</p>}
+        {preview && <>
+          <h3>Preview</h3>
+          <p>{entries.length} statement{entries.length === 1 ? "" : "s"} · {new Set(entries.map(e => assignments[e.key]?.companyId).filter(Boolean)).size} compan{new Set(entries.map(e => assignments[e.key]?.companyId).filter(Boolean)).size === 1 ? "y" : "ies"} · this preview expires in 30 minutes.</p>
+          {invalid > 0 && <p role="alert">{invalid} statement{invalid === 1 ? " has" : "s have"} errors. Correct the file or Chart of Accounts, then Reset and upload again.</p>}
+          {unassigned > 0 && <p role="alert">Select a company for every statement.</p>}
+          {duplicates.size > 0 && <p role="alert">The same company and month appears in more than one statement. Change the company or M-T-D month.</p>}
+          <div className="account-import-preview pl-import-entries">
+            <table aria-label="Profit and Loss import statements">
+              <thead><tr>{["File", "Company", "Months", "M-T-D month", "Accounts", "AutoCount totals check", "Status", ""].map(h => <th key={h}>{h}</th>)}</tr></thead>
+              <tbody>{entries.map(e => {
+                const a = assignments[e.key];
+                const hasMtd = e.columns.some(c => c.kind === "mtd");
+                const mismatches = e.checks.filter(c => !c.matches).length;
+                const status = entryInvalid(e) ? "Errors" : duplicates.has(e.key) ? "Duplicate month" : !a?.companyId ? "Choose company" : "Ready";
+                return <tr key={e.key} className={entryInvalid(e) || duplicates.has(e.key) ? "import-invalid" : ""}>
+                  <td>{e.filename}{e.sheet && <><br /><small>Sheet: {e.sheet}</small></>}</td>
+                  <td><select aria-label={`Company for ${e.filename}`} value={a?.companyId ?? ""}
+                    onChange={ev => setAssignments(s => ({ ...s, [e.key]: { ...s[e.key], companyId: ev.target.value ? Number(ev.target.value) : null } }))}>
+                    <option value="">Select company…</option>
+                    {preview.companies.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+                  </select></td>
+                  <td>{periodsOf(e).filter(Boolean).sort().map(p => monthLabel(p!)).join(", ") || "—"}</td>
+                  <td>{hasMtd ? <input type="month" aria-label={`M-T-D month for ${e.filename}`} value={a?.mtd ?? ""}
+                    onChange={ev => setAssignments(s => ({ ...s, [e.key]: { ...s[e.key], mtd: ev.target.value } }))} /> : "—"}</td>
+                  <td>{e.lines.length}</td>
+                  <td>{e.checks.length === 0 ? "No totals in file" : mismatches ? `${mismatches} difference${mismatches === 1 ? "" : "s"}` : "Matches"}</td>
+                  <td>{status}</td>
+                  <td><button className="btn" type="button" onClick={() => setOpenEntry(openEntry === e.key ? null : e.key)}>
+                    {openEntry === e.key ? "Hide" : "View"}</button></td>
+                </tr>;
+              })}</tbody>
+            </table>
+          </div>
+          {entries.filter(e => e.key === openEntry).map(e => {
+            const columns = e.columns.filter(c => c.kind !== "ignored");
+            const a = assignments[e.key];
+            const labels = columns.map(c => c.kind === "mtd" ? `M-T-D (${a?.mtd ? monthLabel(a.mtd) : "?"})` : c.label);
+            return <div key={e.key} className="pl-import-detail">
+              <h3>{e.filename} → {companyName(a?.companyId ?? null) || "No company selected"}</h3>
+              {e.errors.map(m => <p key={m} role="alert">{m}</p>)}
+              {e.warnings.map(m => <p key={m}>{m}</p>)}
+              {e.checks.length > 0 && <div className="account-import-preview">
+                <table aria-label="AutoCount totals check">
+                  <thead><tr><th>Total</th>{labels.map(l => <th key={l} className="num">{l}</th>)}</tr></thead>
+                  <tbody>{[...new Set(e.checks.map(c => c.label))].map(label => <tr key={label}>
+                    <td>{label}</td>
+                    {columns.map(col => { const c = e.checks.find(x => x.label === label && x.column === col.label)!;
+                      return <td key={col.label} className={`num${c.matches ? "" : " import-invalid"}`}
+                        title={c.matches ? "Matches the AutoCount file" : `File ${formatAmount(c.file)} · calculated ${formatAmount(c.calculated)}`}>
+                        {formatAmount(c.calculated)}{c.matches ? " ✓" : " ✗"}</td>; })}
+                  </tr>)}</tbody>
+                </table>
+              </div>}
+              <div className="account-import-preview">
+                <table aria-label="Profit and Loss import rows">
+                  <thead><tr><th>Row</th><th>Account</th><th>Description</th>{labels.map(l => <th key={l} className="num">{l}</th>)}<th>Validation</th></tr></thead>
+                  <tbody>{e.lines.map(l => <tr key={l.row} className={l.errors.length ? "import-invalid" : ""}>
+                    <td>{l.row}</td><td>{l.code}</td>
+                    <td style={{ paddingLeft: 10 + l.depth * 16 }}>{l.name}</td>
+                    {l.fileAmounts.map((v, i) => <td key={i} className="num">{formatAmount(v)}</td>)}
+                    <td>{l.errors.join(" ") || "Valid"}</td>
+                  </tr>)}</tbody>
+                </table>
+              </div>
+            </div>;
+          })}
+        </>}
+      </div>
+      <div className="modal-footer">
+        <button className="btn" disabled={busy} onClick={() => act(() => discard(true))}>Cancel</button>
+        <button className="btn" disabled={busy || (!files.length && !preview)} onClick={() => act(() => discard(false))}>Reset</button>
+        {!preview ? <button className="btn primary" disabled={!files.length || busy} onClick={() => act(upload)}>Preview upload</button> :
+          <button className="btn primary" disabled={busy || !canConfirm} onClick={() => act(async () => {
+            const result = await request(`/${preview.id}/confirm`, "POST", {
+              assignments: entries.map(e => {
+                const a = assignments[e.key];
+                const [year, month] = (a.mtd || "").split("-").map(Number);
+                return { key: e.key, companyId: a.companyId, mtd: e.columns.some(c => c.kind === "mtd") && year ? { year, month } : null };
+              }),
+            });
+            onImported(result);
+          })}>Confirm import</button>}
+      </div>
+    </section>
+  </div>;
+}

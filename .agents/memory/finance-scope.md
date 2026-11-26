@@ -85,3 +85,9 @@ Balance Sheet uses: Current Asset, Non-Current Asset, Other Asset, Current Liabi
 **Why:** The user explicitly specified these headings. “Other Asset” refers to the existing “Other Assets” category, not a separate classification.
 
 **How to apply:** Preserve existing Other Assets assignments while displaying the singular heading on Balance Sheet. Non-Current Liability is its own category, not a posting account.
+
+Profit and Loss figures can be imported from AutoCount "Profit and Loss Statement" Excel exports through one general import button above the company tabs.
+
+**Why:** The user asked to upload AutoCount extracts for several companies in one upload version transaction. The export contains no company name, so each file/sheet is assigned to a company in the preview.
+
+**How to apply:** One confirmed upload = one version across companies. The newest version covering a company/calendar month replaces earlier imported figures and ledger figures for that month. Store each account's own amount (AutoCount parent rows minus direct children) and negate Sales Adjustment rows (AutoCount shows them as positive deductions). M-T-D means the month after the latest dated column unless the user changes it. The preview must reconcile against AutoCount's NET SALES / GROSS PROFIT / NET PROFIT rows. Never import into the user's real company data during testing without cleaning it up; audit_logs are immutable.

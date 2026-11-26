@@ -1342,3 +1342,10 @@ td strong,
     display: initial;
   }
 }
+.profit-loss-import-bar { display: flex; justify-content: flex-end; margin-bottom: 12px; }
+.profit-loss-import-bar .btn { display: inline-flex; align-items: center; gap: 6px; }
+.pl-import-entries table { min-width: 900px; }
+.pl-import-entries select, .pl-import-entries input[type="month"] { min-width: 160px; }
+.pl-import-detail { margin-top: 16px; }
+.pl-import-detail .account-import-preview { margin-bottom: 12px; }
+.account-import-preview td.num, .account-import-preview th.num { text-align: right; white-space: nowrap; }

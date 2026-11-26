@@ -24,6 +24,7 @@ import { accountImports } from "./account-imports";
 import { accountReset } from "./account-reset";
 import { requireChartManager, lockSharedChart, syncSharedAccounts, validateSharedParent } from "./shared-accounts";
 import { profitLossMonthly } from "./profit-loss-monthly";
+import { profitLossImports } from "./profit-loss-imports";
 import { financialYearEndSchema } from "./fiscal-year";
 const uploadRoot = process.env.UPLOAD_DIR ?? path.resolve("uploads");
 await fs.mkdir(uploadRoot, { recursive: true });
@@ -1462,6 +1463,7 @@ app.use("/api", operations({ access, writer, management, audit, fail }));
 app.use("/api", accountImports({ access, writer, fail, upload, uploadGuard }));
 app.use("/api", accountReset({ access, writer, fail }));
 app.use("/api", profitLossMonthly({ access }));
+app.use("/api", profitLossImports({ access, writer, fail, upload, uploadGuard }));
 app.use("/api", imports({ access, writer, audit, fail, upload, uploadGuard }));
 app.use("/api", (_req, res) =>
   res.status(404).json({ error: "API route not found" }),

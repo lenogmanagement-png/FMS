@@ -1313,13 +1313,15 @@ function App() {
               </div>
             </section>
           )}
+          {page === "profit-loss" && me.data.user.role !== "auditor" && companies.length > 0 && (
+            <div className="profit-loss-import-bar">
+              <button className="btn primary" type="button" onClick={() => setProfitLossImportOpen(true)}>
+                <Upload size={14} />Import Profit and Loss
+              </button>
+            </div>
+          )}
           {page === "profit-loss" && (
             <section className="panel" aria-label="Profit and Loss workspace">
-              {me.data.user.role !== "auditor" && companies.length > 0 && <div className="profit-loss-import-bar">
-                <button className="btn primary" type="button" onClick={() => setProfitLossImportOpen(true)}>
-                  <Upload size={14} />Import Profit and Loss
-                </button>
-              </div>}
               {companiesQ.isPending ? <p role="status">Loading companies…</p> :
                 companiesQ.isError ? <p role="alert">Unable to load company tabs.</p> :
                 <CompanyReportTabs companies={companies} selected={company} onSelect={setCompany} report="Profit and Loss" showCompanyTitle={false}

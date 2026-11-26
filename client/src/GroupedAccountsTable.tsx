@@ -6,9 +6,11 @@ import { hasNonZeroMonths, nonZeroReportRows } from "./report-row-visibility";
 type Category = { id: number; name: string };
 type Account = { id: number; code: string; name: string; type: string; active: boolean; category_id: number | null; parent_code?: string | null; company_id?: number };
 
-export function GroupedAccountsTable({ accounts, categories, filter, search, canEdit, onAdd, onEdit, includeUncategorized = true, tableLabel = "Chart of accounts by category", monthlyYear, showAccountDescription = true, monthlyValues, accountSubtotalLabels = {}, showParentSubtotals = false, includeZero = true, parentExpansion, onExpansionChange, columnLabels, showChildArrow = true }: {
+export function GroupedAccountsTable({ accounts, categories, filter, search, canEdit, onAdd, onEdit, includeUncategorized = true, tableLabel = "Chart of accounts by category", monthlyYear, showAccountDescription = true, monthlyValues, accountSubtotalLabels = {}, showParentSubtotals = false, includeZero = true, parentExpansion, onExpansionChange, columnLabels, showChildArrow = true, showLabelTotals = false }: {
   columnLabels?: string[];
   showChildArrow?: boolean;
+  // Show TOTAL rows for each category and parent account even when no amounts exist (Balance Sheet).
+  showLabelTotals?: boolean;
   accounts: Account[];
   categories: Category[];
   filter: string;
@@ -96,7 +98,7 @@ export function GroupedAccountsTable({ accounts, categories, filter, search, can
         const subtotalsAfter = new Map<number, { code: string; depth: number; label: string }[]>();
         visibleRows.forEach(({ account, depth, hasChildren }, index) => {
           const label = accountSubtotalLabels[account.code] ??
-            (showParentSubtotals && hasChildren ? `Total ${account.name}` : undefined);
+            (showParentSubtotals && hasChildren ? `${showLabelTotals ? "TOTAL" : "Total"} ${account.name}` : undefined);
           if (!label) return;
           let last = index;
           while (last + 1 < visibleRows.length && visibleRows[last + 1].depth > depth) last++;
@@ -163,9 +165,20 @@ export function GroupedAccountsTable({ accounts, categories, filter, search, can
                 <th scope="row" colSpan={2} style={{ paddingLeft: 16 + subtotal.depth * 24 }}>{subtotal.label}</th>
                 {monthlyCells(monthlyValues.accounts[subtotal.code])}
               </tr>)}
+            {showLabelTotals && !monthlyValues && (subtotalsAfter.get(account.id) ?? []).map(subtotal =>
+              <tr key={subtotal.code} className="account-subtotal-row" data-subtotal-for={subtotal.code}>
+                <th scope="row" colSpan={2} style={{ paddingLeft: 16 + subtotal.depth * 24 }}>{subtotal.label}</th>
+                {months.length ? monthlyCells() : <><td /><td /></>}
+                {canEdit && <td />}
+              </tr>)}
           </Fragment>) : <tr><td colSpan={(months.length ? 2 + months.length : 4) + (canEdit ? 1 : 0)} className="account-category-empty">
             {!includeZero && allRows.length ? "No non-zero accounts for the selected period." : search ? "No matching accounts in this category." : "No accounts in this category yet."}
           </td></tr>)}
+          {showLabelTotals && !monthlyValues && <tr className="account-subtotal-row" data-category-total={category.name}>
+            <th scope="row" colSpan={2}>TOTAL {category.name.toUpperCase()}</th>
+            {months.length ? monthlyCells() : <><td /><td /></>}
+            {canEdit && <td />}
+          </tr>}
           {monthlyValues && months.length > 0 && category.name === "Sales" && showValues(monthlyValues.salesTotals) && <tr className="account-subtotal-row">
             <th scope="row" colSpan={2}>Total Sales</th>
             {monthlyCells(monthlyValues.salesTotals)}

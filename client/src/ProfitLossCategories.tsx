@@ -174,7 +174,8 @@ function ReportAccountCategories({ companyId, accountsCompanyId, report, names, 
       : report !== "Profit and Loss" && <p>Accounts from Chart of Accounts, grouped by your {report} categories. Financial amounts are not configured yet.</p>}
     <GroupedAccountsTable accounts={accounts.data} categories={displayed} filter="all" search=""
       canEdit={false} onAdd={() => {}} onEdit={() => {}} includeUncategorized={false}
-      showParentSubtotals={report === "Profit and Loss"}
+      showParentSubtotals={report === "Profit and Loss" || report === "Balance Sheet"}
+      showLabelTotals={report === "Balance Sheet"}
       includeZero={includeZero} parentExpansion={parentExpansion} onExpansionChange={onExpansionChange}
       accountSubtotalLabels={report === "Profit and Loss" ? {
         ...(accounts.data.some((a: any) => a.code === "601-0000" && a.category_id === 9)

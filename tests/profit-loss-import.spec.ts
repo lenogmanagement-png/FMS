@@ -7,14 +7,19 @@ test("Profit and Loss import previews an AutoCount statement per company", async
   await page.locator("nav").getByRole("button", { name: "Profit and Loss", exact: true }).click();
   await page.getByRole("button", { name: "Import Profit and Loss" }).click();
   const dialog = page.getByRole("dialog", { name: "Import Profit and Loss" });
-  await dialog.getByLabel("AutoCount Excel files").setInputFiles("attached_assets/Profit_and_Loss_Statement_(41)_1795659415218.xlsx");
+  const rows = dialog.getByRole("table", { name: "Companies to import" });
+  for (const name of ["LENOG SDN BHD", "LENOG SARAWAK", "SP PENGERANG"]) await expect(rows).toContainText(name);
+  await expect(dialog.getByRole("button", { name: "Preview upload" })).toBeDisabled();
+  await dialog.getByLabel("Upload file for LENOG SARAWAK").setInputFiles("attached_assets/Profit_and_Loss_Statement_(41)_1795659415218.xlsx");
+  await expect(rows.getByRole("row", { name: /LENOG SARAWAK/ })).toContainText("Profit_and_Loss_Statement");
   await dialog.getByRole("button", { name: "Preview upload" }).click();
   const statements = dialog.getByRole("table", { name: "Profit and Loss import statements" });
   await expect(statements).toContainText("Jul 2026, Aug 2026, Sep 2026, Oct 2026, Nov 2026");
   await expect(statements).toContainText("Matches");
+  await expect(statements).toContainText("LENOG SARAWAK");
   await expect(dialog.getByRole("table", { name: "AutoCount totals check" })).not.toContainText("✗");
   await expect(dialog.getByRole("button", { name: "Confirm import" })).toBeEnabled();
-  await page.screenshot({ path: "test-results/pl-import-preview.png" });
+
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await expect(dialog).toBeHidden();
 });

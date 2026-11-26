@@ -1349,3 +1349,7 @@ td strong,
 .pl-import-detail { margin-top: 16px; }
 .pl-import-detail .account-import-preview { margin-bottom: 12px; }
 .account-import-preview td.num, .account-import-preview th.num { text-align: right; white-space: nowrap; }
+.pl-import-companies table { min-width: 0; }
+.pl-import-companies .pl-import-actions { text-align: right; white-space: nowrap; }
+.pl-import-companies .pl-import-actions .btn + .btn { margin-left: 8px; }
+.pl-import-empty { color: var(--text-muted); }

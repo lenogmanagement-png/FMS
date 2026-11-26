@@ -43,14 +43,22 @@ export function profitLossImports({ access, writer, fail, upload, uploadGuard }:
       const chart = new Map((await query("SELECT code,name,category_id FROM shared_accounts")).map((a: any) => [a.code, a]));
       const allowed = await allowedCompanies(req);
       const companies = await query("SELECT id,name,short_name FROM companies WHERE id=ANY($1) ORDER BY id", [allowed]);
+      // Optional company chosen per file in the dialog (parallel to files).
+      let chosen: (number | null)[] = [];
+      if (req.body?.companyIds) {
+        const parsed = z.array(z.number().int().positive()).safeParse(JSON.parse(String(req.body.companyIds)));
+        if (!parsed.success || parsed.data.length !== files.length) throw fail("Each uploaded file must belong to one company.");
+        if (parsed.data.some(id => !allowed.includes(id))) throw fail("Company access denied", 403);
+        chosen = parsed.data;
+      }
       const entries: StatementEntry[] = [];
-      for (const file of files) {
+      for (const [index, file] of files.entries()) {
         let sheets: StatementEntry[];
         try { sheets = await parseStatementWorkbook(file.path, file.originalname.slice(0, 180), chart as any); }
         catch (e: any) { throw fail(`${file.originalname}: unable to read workbook (${e.message}).`); }
         for (const entry of sheets) {
           entry.key = crypto.randomUUID();
-          entry.suggestedCompanyId = suggestCompany([entry.filename.replace(/\.xlsx$/i, ""), entry.sheet], companies);
+          entry.suggestedCompanyId = chosen[index] ?? suggestCompany([entry.filename.replace(/\.xlsx$/i, ""), entry.sheet], companies);
           entries.push(entry);
         }
       }

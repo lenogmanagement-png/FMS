@@ -20,18 +20,20 @@ function currentMonth() {
   return parts.slice(0, 7);
 }
 
-export function ProfitLossImportDialog({ scopeCompanyId, onClose, onImported }: {
+export function ProfitLossImportDialog({ scopeCompanyId, companies, onClose, onImported }: {
   scopeCompanyId: number;
+  companies: Company[];
   onClose: () => void;
   onImported: (result: { versionId: number; companies: number; months: number }) => void;
 }) {
-  const [files, setFiles] = useState<File[]>([]);
+  const [files, setFiles] = useState<Record<number, File>>({});
   const [preview, setPreview] = useState<Preview | null>(null);
   const [assignments, setAssignments] = useState<Record<string, Assignment>>({});
   const [openEntry, setOpenEntry] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const input = useRef<HTMLInputElement>(null);
+  const inputs = useRef<Record<number, HTMLInputElement | null>>({});
+  const selected = companies.filter(c => files[c.id]);
 
   async function request(path: string, method: string, body?: FormData | object) {
     const controller = new AbortController();
@@ -54,17 +56,18 @@ export function ProfitLossImportDialog({ scopeCompanyId, onClose, onImported }: 
   }
   async function discard(close: boolean) {
     if (preview) await request(`/${preview.id}`, "DELETE");
-    setPreview(null); setFiles([]); setAssignments({}); setOpenEntry(null);
-    if (input.current) input.current.value = "";
+    setPreview(null); setFiles({}); setAssignments({}); setOpenEntry(null);
+    Object.values(inputs.current).forEach(el => { if (el) el.value = ""; });
     if (close) onClose();
   }
   async function upload() {
     const data = new FormData();
-    files.forEach(f => data.append("files", f));
+    selected.forEach(c => data.append("files", files[c.id]));
+    data.append("companyIds", JSON.stringify(selected.map(c => c.id)));
     const result: Preview = await request("/preview", "POST", data);
     setPreview(result);
     setAssignments(Object.fromEntries(result.entries.map(e => [e.key, {
-      companyId: e.suggestedCompanyId ?? (result.entries.length === 1 ? scopeCompanyId : null),
+      companyId: e.suggestedCompanyId,
       mtd: e.mtdDefault ? monthValue(e.mtdDefault) : currentMonth(),
     }])));
     setOpenEntry(result.entries[0]?.key ?? null);
@@ -84,7 +87,7 @@ export function ProfitLossImportDialog({ scopeCompanyId, onClose, onImported }: 
   const unassigned = entries.filter(e => !assignments[e.key]?.companyId).length;
   const invalid = entries.filter(entryInvalid).length;
   const canConfirm = !!preview && entries.length > 0 && !unassigned && !invalid && !duplicates.size;
-  const companyName = (id: number | null) => preview?.companies.find(c => c.id === id)?.name ?? "";
+  const companyName = (id: number | null) => companies.find(c => c.id === id)?.name ?? preview?.companies.find(c => c.id === id)?.name ?? "";
 
   return <div className="modal-backdrop">
     <section className="modal wide account-import-dialog" role="dialog" aria-modal="true" aria-labelledby="pl-import-title">
@@ -93,13 +96,31 @@ export function ProfitLossImportDialog({ scopeCompanyId, onClose, onImported }: 
         <p><strong>AutoCount Profit and Loss Statement · One or more companies per upload</strong></p>
       </div></div>
       <div className="account-import-body">
-        <p>Select one AutoCount Profit and Loss export per company (you can select several files at once). Assign each file to a company, review the preview, then confirm. All files are saved together as one import version.</p>
+        <p>Upload the AutoCount Profit and Loss export for each company you want to update, preview, then confirm. All files are saved together as one import version.</p>
         <p>Each confirmed month replaces any earlier imported figures for that company and month. Parent accounts are recalculated from their child accounts, so totals are not double-counted. Nothing is saved until you confirm.</p>
-        <label className="field"><span>AutoCount Excel files (.xlsx)</span>
-          <input ref={input} type="file" accept=".xlsx" multiple disabled={busy || !!preview} aria-label="AutoCount Excel files"
-            onChange={e => { setFiles(Array.from(e.target.files ?? [])); setError(""); }} />
-        </label>
-        {files.length > 1 && !preview && <p>{files.length} files selected.</p>}
+        {!preview && <div className="account-import-preview pl-import-companies">
+          <table aria-label="Companies to import">
+            <thead><tr><th>Company</th><th>AutoCount file (.xlsx)</th><th></th></tr></thead>
+            <tbody>{companies.map(c => <tr key={c.id}>
+              <td>{c.name}</td>
+              <td>
+                <input ref={el => { inputs.current[c.id] = el; }} id={`pl-file-${c.id}`} type="file" accept=".xlsx" hidden disabled={busy}
+                  aria-label={`Upload file for ${c.name}`}
+                  onChange={e => { const f = e.target.files?.[0]; setError("");
+                    setFiles(s => { const next = { ...s }; if (f) next[c.id] = f; else delete next[c.id]; return next; }); }} />
+                {files[c.id] ? <span className="pl-import-filename">{files[c.id].name}</span> : <span className="pl-import-empty">No file</span>}
+              </td>
+              <td className="pl-import-actions">
+                <button className="btn" type="button" disabled={busy} onClick={() => inputs.current[c.id]?.click()}>
+                  {files[c.id] ? "Change" : "Upload"}</button>
+                {files[c.id] && <button className="btn" type="button" disabled={busy} aria-label={`Remove file for ${c.name}`}
+                  onClick={() => { setFiles(s => { const next = { ...s }; delete next[c.id]; return next; });
+                    const el = inputs.current[c.id]; if (el) el.value = ""; }}>Remove</button>}
+              </td>
+            </tr>)}</tbody>
+          </table>
+        </div>}
+        {selected.length > 0 && !preview && <p>{selected.length} of {companies.length} companies have a file.</p>}
         {error && <p role="alert">{error}</p>}
         {busy && <p role="status">Processing…</p>}
         {preview && <>
@@ -110,19 +131,15 @@ export function ProfitLossImportDialog({ scopeCompanyId, onClose, onImported }: 
           {duplicates.size > 0 && <p role="alert">The same company and month appears in more than one statement. Change the company or M-T-D month.</p>}
           <div className="account-import-preview pl-import-entries">
             <table aria-label="Profit and Loss import statements">
-              <thead><tr>{["File", "Company", "Months", "M-T-D month", "Accounts", "AutoCount totals check", "Status", ""].map(h => <th key={h}>{h}</th>)}</tr></thead>
+              <thead><tr>{["Company", "File", "Months", "M-T-D month", "Accounts", "AutoCount totals check", "Status", ""].map(h => <th key={h}>{h}</th>)}</tr></thead>
               <tbody>{entries.map(e => {
                 const a = assignments[e.key];
                 const hasMtd = e.columns.some(c => c.kind === "mtd");
                 const mismatches = e.checks.filter(c => !c.matches).length;
                 const status = entryInvalid(e) ? "Errors" : duplicates.has(e.key) ? "Duplicate month" : !a?.companyId ? "Choose company" : "Ready";
                 return <tr key={e.key} className={entryInvalid(e) || duplicates.has(e.key) ? "import-invalid" : ""}>
+                  <td>{companyName(a?.companyId ?? null) || "—"}</td>
                   <td>{e.filename}{e.sheet && <><br /><small>Sheet: {e.sheet}</small></>}</td>
-                  <td><select aria-label={`Company for ${e.filename}`} value={a?.companyId ?? ""}
-                    onChange={ev => setAssignments(s => ({ ...s, [e.key]: { ...s[e.key], companyId: ev.target.value ? Number(ev.target.value) : null } }))}>
-                    <option value="">Select company…</option>
-                    {preview.companies.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-                  </select></td>
                   <td>{periodsOf(e).filter(Boolean).sort().map(p => monthLabel(p!)).join(", ") || "—"}</td>
                   <td>{hasMtd ? <input type="month" aria-label={`M-T-D month for ${e.filename}`} value={a?.mtd ?? ""}
                     onChange={ev => setAssignments(s => ({ ...s, [e.key]: { ...s[e.key], mtd: ev.target.value } }))} /> : "—"}</td>
@@ -172,8 +189,8 @@ export function ProfitLossImportDialog({ scopeCompanyId, onClose, onImported }: 
       </div>
       <div className="modal-footer">
         <button className="btn" disabled={busy} onClick={() => act(() => discard(true))}>Cancel</button>
-        <button className="btn" disabled={busy || (!files.length && !preview)} onClick={() => act(() => discard(false))}>Reset</button>
-        {!preview ? <button className="btn primary" disabled={!files.length || busy} onClick={() => act(upload)}>Preview upload</button> :
+        <button className="btn" disabled={busy || (!selected.length && !preview)} onClick={() => act(() => discard(false))}>Reset</button>
+        {!preview ? <button className="btn primary" disabled={!selected.length || busy} onClick={() => act(upload)}>Preview upload</button> :
           <button className="btn primary" disabled={busy || !canConfirm} onClick={() => act(async () => {
             const result = await request(`/${preview.id}/confirm`, "POST", {
               assignments: entries.map(e => {

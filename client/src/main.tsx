@@ -3410,6 +3410,7 @@ function App() {
         }} />}
       {profitLossImportOpen && <ProfitLossImportDialog
         scopeCompanyId={(companies.find((c: any) => String(c.id) === company) ?? companies[0])?.id}
+        companies={companies}
         onClose={() => setProfitLossImportOpen(false)}
         onImported={result => {
           setProfitLossImportOpen(false);

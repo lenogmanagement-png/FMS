@@ -93,11 +93,11 @@ export function ProfitLossCategories({ companyId, accountsCompanyId, year, onYea
 
 // Budget lists the same Chart of Accounts structure as Profit and Loss (categories,
 // parent/child hierarchy, breakdown level). Budget amounts are not stored yet, so cells show "—".
-export function BudgetCategories({ companyId, year, onYearChange }: { companyId: number; year: number; onYearChange: (year: number) => void }) {
+export function BudgetCategories({ companyId, accountsCompanyId, year, onYearChange }: { companyId: number | "all"; accountsCompanyId?: number; year: number; onYearChange: (year: number) => void }) {
   const [allExpanded, setAllExpanded] = useState(true);
   const [parentExpansion, setParentExpansion] = useState<{ expanded: boolean; level?: number; revision: number }>();
   const [level, setLevel] = useState("");
-  const chart = useQuery({ queryKey: ["accounts", String(companyId)], queryFn: () => load(`/api/accounts?company=${companyId}`) });
+  const chart = useQuery({ queryKey: ["accounts", String(accountsCompanyId ?? companyId)], queryFn: () => load(`/api/accounts?company=${accountsCompanyId ?? companyId}`) });
   const maxLevel = 2 + Math.max(0, ...PL_CATEGORY_IDS.flatMap(id =>
     accountHierarchy((chart.data ?? []).filter((a: any) => a.category_id === id), "").map(r => r.depth)));
   const levelLabel = (n: number) => n === 1 ? "Level 1 · Account categories" : n === 2 ? "Level 2 · Parent accounts"
@@ -123,14 +123,14 @@ export function BudgetCategories({ companyId, year, onYearChange }: { companyId:
         {allExpanded ? "Collapse all" : "Expand all"}
       </button>
     </div>
-    <ReportAccountCategories companyId={companyId} report="Budget" names={categoryNames} monthlyYear={year} figures={false}
+    <ReportAccountCategories companyId={companyId} accountsCompanyId={accountsCompanyId} report="Budget" names={categoryNames} monthlyYear={year} figures={false}
       parentExpansion={parentExpansion} onExpansionChange={setAllExpanded} />
   </>;
 }
 
 // Balance Sheet uses the same controls and month columns as Profit and Loss.
 // Balance Sheet amounts are not stored yet, so every amount cell shows "—".
-export function BalanceSheetCategories(props: Omit<Parameters<typeof ProfitLossCategories>[0], "report" | "accountsCompanyId">) {
+export function BalanceSheetCategories(props: Omit<Parameters<typeof ProfitLossCategories>[0], "report">) {
   return <ProfitLossCategories {...props} report="Balance Sheet" />;
 }
 
@@ -162,7 +162,8 @@ function ReportAccountCategories({ companyId, accountsCompanyId, report, names, 
   const ordered = names.map(name => categories.data.find((c: { name: string }) => c.name === name));
   if (ordered.some(c => !c)) return <p role="alert">A required {report} category is missing from Chart of Accounts.</p>;
   // Only month headings and the period come from the server for Balance Sheet; no amounts exist yet.
-  const reportData = monthly.data && report === "Balance Sheet" ? { ...monthly.data, accounts: {}, importedMonths: [] } : monthly.data;
+  // Budget has no figures; ignore any cached Profit and Loss data that shares the query key.
+  const reportData = !figures ? undefined : monthly.data && report === "Balance Sheet" ? { ...monthly.data, accounts: {}, importedMonths: [] } : monthly.data;
   const columns = reportData ? columnsForView(reportData, view?.mode ?? "monthly") : undefined;
   const displayed = ordered.map(c => c.name === "Other Assets" ? { ...c, name: "Other Asset" } : c);
   return <>

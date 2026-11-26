@@ -315,6 +315,8 @@ function App() {
     [profitLossFiscalYear, setProfitLossFiscalYear] = useState(false),
     [profitLossConsolidated, setProfitLossConsolidated] = useState(false),
     [balanceSheetFiscalYear, setBalanceSheetFiscalYear] = useState(false),
+    [balanceSheetConsolidated, setBalanceSheetConsolidated] = useState(false),
+    [budgetConsolidated, setBudgetConsolidated] = useState(false),
     [balanceSheetView, setBalanceSheetView] = useState<ProfitLossView>(() => {
       const [y, mo] = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kuala_Lumpur", year: "numeric", month: "2-digit" }).format(new Date()).split("-").map(Number);
       return { mode: "monthly", from: { year: y, month: 1 }, to: { year: y, month: mo } };
@@ -1353,8 +1355,12 @@ function App() {
             <section className="panel" aria-label="Balance Sheet workspace">
               {companiesQ.isPending ? <p role="status">Loading companies…</p> :
                 companiesQ.isError ? <p role="alert">Unable to load company tabs.</p> :
-                <CompanyReportTabs companies={companies} selected={company} onSelect={setCompany} report="Balance Sheet"
-                  renderContent={selectedCompany => <BalanceSheetCategories key={selectedCompany.id} companyId={selectedCompany.id}
+                <CompanyReportTabs companies={companies} report="Balance Sheet" showCompanyTitle={false} variant="pill"
+                  leadingTab={companies.length > 1 ? CONSOLIDATED_TAB : undefined}
+                  selected={balanceSheetConsolidated && companies.length > 1 ? String(CONSOLIDATED_TAB.id) : company}
+                  onSelect={id => { if (id === String(CONSOLIDATED_TAB.id)) setBalanceSheetConsolidated(true); else { setBalanceSheetConsolidated(false); setCompany(id); } }}
+                  renderContent={selectedCompany => <BalanceSheetCategories key={selectedCompany.id}
+                    companyId={selectedCompany.id === CONSOLIDATED_TAB.id ? "all" : selectedCompany.id} accountsCompanyId={companies[0]?.id}
                     year={year} onYearChange={setYear}
                     fiscalYear={balanceSheetFiscalYear} onFiscalYearChange={setBalanceSheetFiscalYear}
                     view={balanceSheetView} onViewChange={setBalanceSheetView} />} />}
@@ -1365,8 +1371,13 @@ function App() {
             <section className="panel" aria-label="Budget workspace">
               {companiesQ.isPending ? <p role="status">Loading companies…</p> :
                 companiesQ.isError ? <p role="alert">Unable to load company tabs.</p> :
-                <CompanyReportTabs companies={companies} selected={company} onSelect={setCompany} report="Budget"
-                  renderContent={selectedCompany => <BudgetCategories key={selectedCompany.id} companyId={selectedCompany.id} year={year} onYearChange={setYear} />} />}
+                <CompanyReportTabs companies={companies} report="Budget" showCompanyTitle={false} variant="pill"
+                  leadingTab={companies.length > 1 ? CONSOLIDATED_TAB : undefined}
+                  selected={budgetConsolidated && companies.length > 1 ? String(CONSOLIDATED_TAB.id) : company}
+                  onSelect={id => { if (id === String(CONSOLIDATED_TAB.id)) setBudgetConsolidated(true); else { setBudgetConsolidated(false); setCompany(id); } }}
+                  renderContent={selectedCompany => <BudgetCategories key={selectedCompany.id}
+                    companyId={selectedCompany.id === CONSOLIDATED_TAB.id ? "all" : selectedCompany.id} accountsCompanyId={companies[0]?.id}
+                    year={year} onYearChange={setYear} />} />}
               <button className="btn" onClick={() => go("finance")}>Back to Finance</button>
             </section>
           )}

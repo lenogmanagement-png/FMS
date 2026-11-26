@@ -212,6 +212,20 @@ main {
 .profit-loss-month-picker select:last-of-type { width: 90px; }
 .monthly-accounts .account-month-cell { min-width: 90px; text-align: right; white-space: nowrap; }
 .monthly-accounts .account-child-name { min-width: 260px; }
+/* Freeze GL Code and Account name while scrolling month columns. */
+.monthly-accounts tr > :first-child,
+.monthly-accounts tr > :nth-child(2):not(.account-month-cell) { position: sticky; z-index: 2; }
+.monthly-accounts tr > :first-child { left: 0; }
+.monthly-accounts tr > :first-child:not([colspan]) { width: 110px; min-width: 110px; max-width: 110px; }
+.monthly-accounts tr > :nth-child(2):not(.account-month-cell) { left: 110px; }
+.monthly-accounts tbody tr > td:first-child,
+.monthly-accounts tbody tr > td:nth-child(2):not(.account-month-cell) { background: var(--lf-card); }
+.monthly-accounts tbody tr:hover > td:first-child,
+.monthly-accounts tbody tr:hover > td:nth-child(2):not(.account-month-cell) { background: var(--lf-raised); }
+/* Edge shadow marks where the frozen columns end. */
+.monthly-accounts tr > :nth-child(2):not(.account-month-cell),
+.monthly-accounts tr > [colspan="2"]:first-child { box-shadow: 6px 0 8px -6px rgb(0 0 0 / 0.6); }
+.monthly-accounts tr > :first-child:not([colspan]) { box-shadow: none; }
 .monthly-accounts .account-total-cell { font-weight: 700; border-left: 2px solid color-mix(in srgb, var(--lf-primary) 45%, var(--border)); }
 .grouped-accounts .account-subtotal-row { font-weight: 700; background: color-mix(in srgb, var(--lf-primary) 16%, transparent); border-top: 2px solid var(--lf-primary); }
 .grouped-accounts[aria-label="Profit and Loss account categories"] .account-subtotal-row th { text-transform: uppercase; }
@@ -1399,3 +1413,6 @@ td strong,
 .pl-import-versions .pl-import-actions .btn + .btn { margin-left: 8px; }
 .pl-version-tag { display: inline-block; margin-left: 8px; padding: 1px 8px; border-radius: 999px; font-size: 11px; background: var(--lf-primary); color: #fff; }
 .pl-version-active td:first-child { box-shadow: inset 3px 0 0 var(--lf-primary); }
+
+.pl-import-blocked { border: 1px solid color-mix(in srgb, var(--destructive, #e5484d) 55%, transparent); background: color-mix(in srgb, var(--destructive, #e5484d) 10%, transparent); border-radius: 8px; padding: 10px 12px; margin: 8px 0; }
+.pl-import-blocked > p { margin: 0 0 8px; }

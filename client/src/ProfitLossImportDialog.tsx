@@ -92,6 +92,9 @@ export function ProfitLossImportDialog({ scopeCompanyId, companies, onClose, onI
   const unassigned = entries.filter(e => !assignments[e.key]?.companyId).length;
   const invalid = entries.filter(entryInvalid).length;
   const canConfirm = !!preview && entries.length > 0 && !unassigned && !invalid && !duplicates.size;
+  // Every invalid line item across all files, so users know exactly what to fix in Chart of Accounts.
+  const invalidLines = entries.flatMap(e => e.lines.filter(l => l.errors.length).map(l => ({ entry: e, line: l })));
+  const missingFromChart = (l: Line) => l.errors.some(m => m.includes("is not in the Chart of Accounts"));
   const companyName = (id: number | null) => companies.find(c => c.id === id)?.name ?? preview?.companies.find(c => c.id === id)?.name ?? "";
 
   return <div className="modal-backdrop">
@@ -156,7 +159,21 @@ export function ProfitLossImportDialog({ scopeCompanyId, companies, onClose, onI
         {preview && <>
           <h3>Preview</h3>
           <p>{entries.length} statement{entries.length === 1 ? "" : "s"} · {new Set(entries.map(e => assignments[e.key]?.companyId).filter(Boolean)).size} compan{new Set(entries.map(e => assignments[e.key]?.companyId).filter(Boolean)).size === 1 ? "y" : "ies"} · this preview expires in 30 minutes.</p>
-          {invalid > 0 && <p role="alert">{invalid} statement{invalid === 1 ? " has" : "s have"} errors. Correct the file or Chart of Accounts, then Reset and upload again.</p>}
+          {invalid > 0 && <div className="pl-import-blocked" role="alert">
+            <p><strong>Import blocked.</strong> {invalid} statement{invalid === 1 ? " has" : "s have"} errors, so nothing can be imported until every line is valid.
+              {invalidLines.some(x => missingFromChart(x.line)) && " Add the accounts below to Chart of Accounts (under a Profit and Loss category),"} then Reset and upload again.</p>
+            {invalidLines.length > 0 && <div className="account-import-preview">
+              <table aria-label="Invalid line items">
+                <thead><tr><th>Company</th><th>File</th><th>Row</th><th>Account code</th><th>Account name</th><th>Problem</th></tr></thead>
+                <tbody>{invalidLines.map(({ entry, line }) => <tr key={entry.key + line.row} className="import-invalid">
+                  <td>{companyName(assignments[entry.key]?.companyId ?? null) || "—"}</td>
+                  <td>{entry.filename}</td><td>{line.row}</td>
+                  <td><strong>{line.code}</strong></td><td>{line.name}</td>
+                  <td>{line.errors.join(" ")}</td>
+                </tr>)}</tbody>
+              </table>
+            </div>}
+          </div>}
           {unassigned > 0 && <p role="alert">Select a company for every statement.</p>}
           {duplicates.size > 0 && <p role="alert">The same company and month appears in more than one statement. Change the company or M-T-D month.</p>}
           <div className="account-import-preview pl-import-entries">

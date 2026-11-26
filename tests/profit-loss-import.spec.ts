@@ -18,6 +18,7 @@ test("Profit and Loss import previews an AutoCount statement per company", async
   const rows = dialog.getByRole("table", { name: "Companies to import" });
   for (const name of ["LENOG SDN BHD", "LENOG SARAWAK", "SP PENGERANG"]) await expect(rows).toContainText(name);
   await expect(dialog.getByRole("button", { name: "Preview upload" })).toBeDisabled();
+  await dialog.getByLabel("Upload version name").fill("Preview only name");
   await dialog.getByLabel("Upload file for LENOG SARAWAK").setInputFiles("attached_assets/Profit_and_Loss_Statement_(41)_1795659415218.xlsx");
   await expect(rows.getByRole("row", { name: /LENOG SARAWAK/ })).toContainText("Profit_and_Loss_Statement");
   await dialog.getByRole("button", { name: "Preview upload" }).click();
@@ -27,6 +28,7 @@ test("Profit and Loss import previews an AutoCount statement per company", async
   await expect(statements).toContainText("LENOG SARAWAK");
   await expect(dialog.getByRole("table", { name: "AutoCount totals check" })).not.toContainText("✗");
   await expect(dialog.getByRole("button", { name: "Confirm import" })).toBeEnabled();
+  await expect(dialog.getByLabel("Upload version name")).toHaveValue("Preview only name");
 
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await expect(dialog).toBeHidden();

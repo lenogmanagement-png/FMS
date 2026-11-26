@@ -95,3 +95,5 @@ Profit and Loss figures can be imported from AutoCount "Profit and Loss Statemen
 Editing a version (user request 2026-11-26) changes it in place and keeps its number: re-uploading a company's file replaces that company's months in the version; a new company's file adds it. Companies without a new file keep their figures, and editing doesn't change applied_at. **Why:** the user asked for an Edit button to "replace or upload a new file" on a version.
 
 Company financial year end is chosen as month + year in the company Edit form (no day; stored as last day of month DD/MM plus a saved year). A saved year pins the fiscal year in reports; companies without a saved year roll forward from today. **Why:** user chose "Save and use the year" (2026-11-26).
+
+Upload versions can have an optional user-chosen name (set on Upload, editable via Edit); everywhere a version is shown, display the name, falling back to "Version N". The number stays the permanent identifier.

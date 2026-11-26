@@ -25,7 +25,7 @@ export function ProfitLossImportDialog({ scopeCompanyId, companies, onClose, onI
   scopeCompanyId: number;
   companies: Company[];
   onClose: () => void;
-  onImported: (result: { versionId: number; edited: boolean; companies: number; months: number }) => void;
+  onImported: (result: { versionId: number; name: string | null; edited: boolean; companies: number; months: number }) => void;
   onApplied: (versionId: number) => void;
 }) {
   const [files, setFiles] = useState<Record<number, File>>({});
@@ -36,6 +36,7 @@ export function ProfitLossImportDialog({ scopeCompanyId, companies, onClose, onI
   const [error, setError] = useState("");
   const [tab, setTab] = useState<"upload" | "versions">("upload");
   const [editing, setEditing] = useState<Version | null>(null);
+  const [versionName, setVersionName] = useState("");
   const currentFiles = (companyId: number) => editing?.companies.find(c => c.id === companyId)?.filenames ?? [];
   const inputs = useRef<Record<number, HTMLInputElement | null>>({});
   const selected = companies.filter(c => files[c.id]);
@@ -61,7 +62,7 @@ export function ProfitLossImportDialog({ scopeCompanyId, companies, onClose, onI
   }
   async function discard(close: boolean) {
     if (preview) await request(`/${preview.id}`, "DELETE");
-    setPreview(null); setFiles({}); setAssignments({}); setOpenEntry(null); setEditing(null);
+    setPreview(null); setFiles({}); setAssignments({}); setOpenEntry(null); setEditing(null); setVersionName("");
     Object.values(inputs.current).forEach(el => { if (el) el.value = ""; });
     if (close) onClose();
   }
@@ -118,18 +119,25 @@ export function ProfitLossImportDialog({ scopeCompanyId, companies, onClose, onI
         <UploadVersions scopeCompanyId={scopeCompanyId} disabled={busy} onApplied={onApplied}
           editDisabled={busy || !!preview} editingId={editing?.id ?? null}
           onEdit={v => { setFiles({}); setError(""); Object.values(inputs.current).forEach(el => { if (el) el.value = ""; });
-            setEditing(v); setTab("upload"); }} />
+            setEditing(v); setVersionName(v.name ?? ""); setTab("upload"); }} />
       </div>}
       <div className="account-import-body" id="pl-import-panel-upload" role="tabpanel" aria-labelledby="pl-import-tab-upload" hidden={tab !== "upload"}>
         {editing ? <div className="pl-import-editing" role="status">
-          <p><strong>Editing Version {editing.id}.</strong> Upload a file for each company you want to replace or add, preview, then save.
+          <p><strong>Editing {versionLabel(editing)}.</strong> Upload a file for each company you want to replace or add, preview, then save.
             Companies without a new file keep their current figures. {editing.active_count > 0
               ? "This version is in use, so Profit and Loss updates as soon as you save."
               : "This version is not in use; apply it from Upload versions to use its figures."}</p>
-          <button className="btn" type="button" disabled={busy || !!preview} onClick={() => { setEditing(null); setFiles({});
+          <button className="btn" type="button" disabled={busy || !!preview} onClick={() => { setEditing(null); setFiles({}); setVersionName("");
             Object.values(inputs.current).forEach(el => { if (el) el.value = ""; }); }}>Stop editing</button>
         </div> : <p>Upload the AutoCount Profit and Loss export for each company you want to update, preview, then confirm. All files are saved together as one import version.</p>}
         <p>Each confirmed month replaces any earlier imported figures for that company and month. Parent accounts are recalculated from their child accounts, so totals are not double-counted. Nothing is saved until you confirm.</p>
+        <label className="field pl-import-name">
+          <span>Upload version name</span>
+          <input type="text" value={versionName} maxLength={80} disabled={busy}
+            placeholder={editing ? `Version ${editing.id}` : "Example: Nov 2026 management accounts"}
+            onChange={e => setVersionName(e.target.value)} />
+          <small>Optional. Leave blank to use {editing ? `"Version ${editing.id}"` : "the version number"}.</small>
+        </label>
         {!preview && <div className="account-import-preview pl-import-companies">
           <table aria-label="Companies to import">
             <thead><tr><th>Company</th><th>AutoCount file (.xlsx)</th><th></th></tr></thead>
@@ -242,6 +250,7 @@ export function ProfitLossImportDialog({ scopeCompanyId, companies, onClose, onI
           <button className="btn primary" disabled={busy || !canConfirm} onClick={() => act(async () => {
             const result = await request(`/${preview.id}/confirm`, "POST", {
               ...(editing ? { versionId: editing.id } : {}),
+              name: versionName.trim(),
               assignments: entries.map(e => {
                 const a = assignments[e.key];
                 const [year, month] = (a.mtd || "").split("-").map(Number);
@@ -249,7 +258,7 @@ export function ProfitLossImportDialog({ scopeCompanyId, companies, onClose, onI
               }),
             });
             onImported(result);
-          })}>{editing ? `Save changes to Version ${editing.id}` : "Confirm import"}</button>}
+          })}>{editing ? `Save changes to ${versionLabel(editing)}` : "Confirm import"}</button>}
         </>}
       </div>
     </section>
@@ -257,9 +266,10 @@ export function ProfitLossImportDialog({ scopeCompanyId, companies, onClose, onI
 }
 
 type Version = {
-  id: number; created_at: string; applied_at: string; edited_at: string | null; edited_by: string | null; filenames: string[]; created_by: string;
+  id: number; name: string | null; created_at: string; applied_at: string; edited_at: string | null; edited_by: string | null; filenames: string[]; created_by: string;
   period_count: number; active_count: number; companies: { id: number; name: string; months: string; filenames: string[] }[];
 };
+const versionLabel = (v: { id: number; name: string | null }) => v.name || `Version ${v.id}`;
 const dateTime = (value: string) => new Date(value).toLocaleString("en-GB", {
   day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Kuala_Lumpur" });
 
@@ -269,6 +279,7 @@ function UploadVersions({ scopeCompanyId, disabled, onApplied, onEdit, editDisab
 }) {
   const queryClient = useQueryClient();
   const [confirming, setConfirming] = useState<number | null>(null);
+  const [renaming, setRenaming] = useState<{ id: number; name: string } | null>(null);
   const versions = useQuery<Version[]>({
     queryKey: ["profit-loss-import-versions"],
     queryFn: async () => {
@@ -291,6 +302,19 @@ function UploadVersions({ scopeCompanyId, disabled, onApplied, onEdit, editDisab
       onApplied(id);
     },
   });
+  const rename = useMutation({
+    mutationFn: async ({ id, name }: { id: number; name: string }) => {
+      const r = await fetch(`/api/profit-loss-imports/versions/${id}?company=${scopeCompanyId}`, {
+        method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: name.trim() }) });
+      const body = await r.json().catch(() => ({}));
+      if (!r.ok) throw Error(body.error || "Unable to rename this version.");
+    },
+    onSuccess: () => {
+      setRenaming(null);
+      queryClient.invalidateQueries({ queryKey: ["profit-loss-import-versions"] });
+      queryClient.invalidateQueries({ queryKey: ["profit-loss-monthly"] });
+    },
+  });
   const latest = versions.data?.[0]?.id;
   return <section className="pl-import-versions" aria-label="Upload versions">
     <p>Every confirmed upload is saved as a version. Apply an earlier version to use its figures again; newer versions stay in the list and can be applied back at any time.</p>
@@ -299,16 +323,30 @@ function UploadVersions({ scopeCompanyId, disabled, onApplied, onEdit, editDisab
       !versions.data.length ? <p className="pl-import-empty">No uploads yet. Your first confirmed upload will appear here as Version 1.</p> :
       <div className="account-import-preview">
         <table aria-label="Upload versions">
-          <thead><tr>{["Version", "Uploaded", "By", "Companies and months", "Status", ""].map(h => <th key={h}>{h}</th>)}</tr></thead>
+          <thead><tr>{["Version", "Uploaded", "By", "Companies", "Status", ""].map(h => <th key={h}>{h}</th>)}</tr></thead>
           <tbody>{versions.data.map(v => {
             const status = v.active_count === v.period_count ? "In use" : v.active_count > 0 ? `Partly in use (${v.active_count} of ${v.period_count} months)` : "Not in use";
             return <tr key={v.id} className={v.active_count ? "pl-version-active" : ""}>
-              <td><strong>Version {v.id}</strong>{v.id === latest && <span className="pl-version-tag">Latest</span>}</td>
+              <td>{renaming?.id === v.id ? <form className="pl-version-rename" onSubmit={e => { e.preventDefault(); rename.mutate(renaming); }}>
+                  <input type="text" autoFocus maxLength={80} value={renaming.name} disabled={rename.isPending}
+                    aria-label={`Name for version ${v.id}`} placeholder={`Version ${v.id}`}
+                    onChange={e => setRenaming({ id: v.id, name: e.target.value })}
+                    onKeyDown={e => { if (e.key === "Escape") setRenaming(null); }} />
+                  <div>
+                    <button className="btn primary" type="submit" disabled={rename.isPending}>{rename.isPending ? "Saving…" : "Save"}</button>
+                    <button className="btn" type="button" disabled={rename.isPending} onClick={() => setRenaming(null)}>Cancel</button>
+                  </div>
+                  <small>Leave blank to use "Version {v.id}".</small>
+                </form> : <>
+                  <strong>{versionLabel(v)}</strong>{v.id === latest && <span className="pl-version-tag">Latest</span>}
+                  {v.name && <><br /><small>Version {v.id}</small></>}
+                  <br /><button className="text-link" type="button" disabled={disabled || renaming !== null}
+                    aria-label={`Rename version ${v.id}`} onClick={() => { rename.reset(); setRenaming({ id: v.id, name: v.name ?? "" }); }}>Rename</button>
+                </>}</td>
               <td>{dateTime(v.created_at)}{v.applied_at !== v.created_at && <><br /><small>Applied {dateTime(v.applied_at)}</small></>}
                 {v.edited_at && <><br /><small>Edited {dateTime(v.edited_at)}{v.edited_by ? ` by ${v.edited_by}` : ""}</small></>}</td>
               <td>{v.created_by}</td>
-              <td>{v.companies.map(c => <div key={c.name}><strong>{c.name}</strong>: {c.months}</div>)}
-                <small>{v.filenames.join(", ")}</small></td>
+              <td>{v.companies.map(c => <div key={c.name}>{c.name}</div>)}</td>
               <td>{status}</td>
               <td className="pl-import-actions">
                 {confirming === v.id ? <>
@@ -328,5 +366,6 @@ function UploadVersions({ scopeCompanyId, disabled, onApplied, onEdit, editDisab
       </div>}
     {confirming !== null && <p role="status">Applying Version {confirming} replaces the figures currently shown for its companies and months. Other versions are kept.</p>}
     {apply.isError && <p role="alert">{(apply.error as Error).message}</p>}
+    {rename.isError && <p role="alert">{(rename.error as Error).message}</p>}
   </section>;
 }

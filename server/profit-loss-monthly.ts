@@ -98,15 +98,15 @@ export async function loadMonthlyProfitLoss(db: PoolClient, companyId: number, y
     const imported = (await db.query(
       `WITH wanted AS (SELECT * FROM jsonb_to_recordset($2::jsonb) AS w(month int,year int,"calendarMonth" int)),
        latest AS (
-         SELECT DISTINCT ON (w.month) w.month,p.version_id,p.year,p.month AS cm,v.created_at
+         SELECT DISTINCT ON (w.month) w.month,p.version_id,p.year,p.month AS cm,v.created_at,v.name
          FROM wanted w JOIN profit_loss_import_periods p ON p.company_id=$1 AND p.year=w.year AND p.month=w."calendarMonth"
          JOIN profit_loss_import_versions v ON v.id=p.version_id
          ORDER BY w.month,v.applied_at DESC,p.version_id DESC)
-       SELECT l.month,l.version_id,l.created_at,
+       SELECT l.month,l.version_id,l.created_at,l.name,
          COALESCE(json_agg(json_build_object('code',iv.account_code,'amount',iv.amount::text)) FILTER (WHERE iv.account_code IS NOT NULL),'[]') AS rows
        FROM latest l LEFT JOIN profit_loss_import_values iv
          ON iv.version_id=l.version_id AND iv.company_id=$1 AND iv.year=l.year AND iv.month=l.cm
-       GROUP BY l.month,l.version_id,l.created_at`,
+       GROUP BY l.month,l.version_id,l.created_at,l.name`,
       [companyId, JSON.stringify(calendarMonths)])).rows;
     const importedMonths = new Set(imported.map(r => r.month));
     const combined = [
@@ -115,7 +115,7 @@ export async function loadMonthlyProfitLoss(db: PoolClient, companyId: number, y
     ];
     return { companyId, year: period.year, period, monthLabels: period.months.map(m => m.label),
       source: imported.length ? "posted-ledger+import" : "posted-ledger",
-      importedMonths: imported.map(r => ({ month: r.month, versionId: r.version_id, importedAt: r.created_at }))
+      importedMonths: imported.map(r => ({ month: r.month, versionId: r.version_id, versionName: r.name ?? `Version ${r.version_id}`, importedAt: r.created_at }))
         .sort((a, b) => a.month - b.month),
       ...buildMonthlyProfitLoss(accounts, combined, period.months.length) };
 }

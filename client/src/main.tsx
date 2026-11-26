@@ -3426,7 +3426,7 @@ function App() {
           setProfitLossImportOpen(false);
           queryClient.invalidateQueries({ queryKey: ["profit-loss-monthly"] });
           queryClient.invalidateQueries({ queryKey: ["profit-loss-import-versions"] });
-          notify(result.edited ? `Version ${result.versionId} updated: ${result.months} company-month${result.months === 1 ? "" : "s"} replaced for ${result.companies} compan${result.companies === 1 ? "y" : "ies"}.` : `Import version ${result.versionId} saved: ${result.months} company-month${result.months === 1 ? "" : "s"} across ${result.companies} compan${result.companies === 1 ? "y" : "ies"}.`);
+          notify(result.edited ? `${result.name || `Version ${result.versionId}`} updated: ${result.months} company-month${result.months === 1 ? "" : "s"} replaced for ${result.companies} compan${result.companies === 1 ? "y" : "ies"}.` : `${result.name || `Version ${result.versionId}`} saved: ${result.months} company-month${result.months === 1 ? "" : "s"} across ${result.companies} compan${result.companies === 1 ? "y" : "ies"}.`);
         }} />}
       {accountImportTarget && <AccountImportDialog
         companyId={accountImportTarget.id} companyName={accountImportTarget.name}

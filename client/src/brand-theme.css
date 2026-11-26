@@ -934,7 +934,8 @@ td strong,
 .field > select,
 .journal-line input,
 .journal-line select,
-.period-dropdown select {
+.period-dropdown select,
+.pl-version-rename input {
   color: var(--lf-text);
   background: var(--lf-card);
   border: 1px solid var(--lf-border);
@@ -1416,3 +1417,7 @@ td strong,
 
 .pl-import-blocked { border: 1px solid color-mix(in srgb, var(--destructive, #e5484d) 55%, transparent); background: color-mix(in srgb, var(--destructive, #e5484d) 10%, transparent); border-radius: 8px; padding: 10px 12px; margin: 8px 0; }
 .pl-import-blocked > p { margin: 0 0 8px; }
+.pl-import-name { max-width: 420px; margin: 4px 0 12px; }
+.pl-version-rename { display: grid; gap: 6px; min-width: 200px; }
+.pl-version-rename > div { display: flex; gap: 6px; }
+.pl-version-rename input { padding: 7px 9px; font-size: 12px; }

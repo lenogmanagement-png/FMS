@@ -9,6 +9,7 @@ import { parseStatementWorkbook, suggestCompany, type StatementEntry } from "./p
 const MAX_FILES = 20;
 const confirmSchema = z.object({
   versionId: z.number().int().positive().optional(),
+  name: z.string().trim().max(80, "Keep the version name to 80 characters or fewer.").optional(),
   assignments: z.array(z.object({
     key: z.string(),
     companyId: z.number().int().positive(),
@@ -35,7 +36,7 @@ export function profitLossImports({ access, writer, fail, upload, uploadGuard }:
          SELECT DISTINCT ON (p.company_id,p.year,p.month) p.company_id,p.year,p.month,p.version_id
          FROM profit_loss_import_periods p JOIN profit_loss_import_versions v ON v.id=p.version_id
          ORDER BY p.company_id,p.year,p.month,v.applied_at DESC,v.id DESC)
-       SELECT v.id,v.created_at,v.applied_at,v.edited_at,v.filenames,u.name AS created_by,e.name AS edited_by,
+       SELECT v.id,v.name,v.created_at,v.applied_at,v.edited_at,v.filenames,u.name AS created_by,e.name AS edited_by,
          count(*)::int AS period_count,
          count(w.version_id)::int AS active_count,
          (SELECT json_agg(x ORDER BY x.name) FROM (
@@ -66,6 +67,23 @@ export function profitLossImports({ access, writer, fail, upload, uploadGuard }:
           [companyId, req.user.id, String(id)]);
     });
     res.json({ ok: true, versionId: id });
+  });
+
+  // Rename only; figures are untouched. Blank name falls back to "Version N".
+  router.patch("/profit-loss-imports/versions/:id", async (req: any, res) => {
+    writer(req.user);
+    const id = z.coerce.number().int().positive().parse(req.params.id);
+    const { name } = z.object({ name: confirmSchema.shape.name.unwrap() }).parse(req.body);
+    const companyIds = (await query("SELECT DISTINCT company_id FROM profit_loss_import_periods WHERE version_id=$1", [id])).map((r: any) => r.company_id);
+    if (!companyIds.length) throw fail("Upload version not found.", 404);
+    for (const companyId of companyIds) await companyAccess(req, companyId);
+    await transaction(async db => {
+      await db.query("UPDATE profit_loss_import_versions SET name=$2 WHERE id=$1", [id, name || null]);
+      for (const companyId of companyIds)
+        await db.query("INSERT INTO audit_logs(company_id,user_id,action,entity,entity_id) VALUES($1,$2,'Rename Profit and Loss import version','profit_loss_import_version',$3)",
+          [companyId, req.user.id, String(id)]);
+    });
+    res.json({ ok: true, versionId: id, name: name || null });
   });
 
   router.post("/profit-loss-imports/preview", uploadGuard, upload.array("files", MAX_FILES), async (req: any, res) => {
@@ -111,7 +129,8 @@ export function profitLossImports({ access, writer, fail, upload, uploadGuard }:
 
   router.post("/profit-loss-imports/:id/confirm", async (req: any, res) => {
     writer(req.user);
-    const { assignments, versionId } = confirmSchema.parse(req.body);
+    const { assignments, versionId, name } = confirmSchema.parse(req.body);
+    const versionName = name || null;
     for (const a of assignments) await companyAccess(req, a.companyId);
     // Editing needs access to every company already in the version.
     if (versionId) {
@@ -160,8 +179,8 @@ export function profitLossImports({ access, writer, fail, upload, uploadGuard }:
         await db.query("DELETE FROM profit_loss_import_periods WHERE version_id=$1 AND company_id=ANY($2)", [versionId, replaced]);
       } else {
         version = (await db.query(
-          "INSERT INTO profit_loss_import_versions(created_by,filenames,company_count,period_count) VALUES($1,$2,$3,$4) RETURNING id",
-          [req.user.id, [...new Set(entries.map(e => e.filename))], replaced.length, periods.size])).rows[0];
+          "INSERT INTO profit_loss_import_versions(created_by,filenames,company_count,period_count,name) VALUES($1,$2,$3,$4,$5) RETURNING id",
+          [req.user.id, [...new Set(entries.map(e => e.filename))], replaced.length, periods.size, versionName])).rows[0];
       }
       let values = 0;
       for (const p of periods.values()) {
@@ -178,14 +197,15 @@ export function profitLossImports({ access, writer, fail, upload, uploadGuard }:
       }
       if (versionId) await db.query(
         `UPDATE profit_loss_import_versions v SET edited_at=now(), edited_by=$2,
+           name=CASE WHEN $3 THEN $4 ELSE v.name END,
            filenames=(SELECT array_agg(DISTINCT filename) FROM profit_loss_import_periods WHERE version_id=v.id),
            company_count=(SELECT count(DISTINCT company_id) FROM profit_loss_import_periods WHERE version_id=v.id),
            period_count=(SELECT count(*) FROM profit_loss_import_periods WHERE version_id=v.id)
-         WHERE id=$1`, [versionId, req.user.id]);
+         WHERE id=$1`, [versionId, req.user.id, name !== undefined, versionName]);
       for (const companyId of replaced)
         await db.query("INSERT INTO audit_logs(company_id,user_id,action,entity,entity_id) VALUES($1,$2,$3,'profit_loss_import_version',$4)",
           [companyId, req.user.id, versionId ? "Edit Profit and Loss import version" : "Import Profit and Loss", String(version.id)]);
-      const outcome = { versionId: version.id, edited: !!versionId, companies: replaced.length, months: periods.size, values };
+      const outcome = { versionId: version.id, name: versionName ?? (versionId ? (await db.query("SELECT name FROM profit_loss_import_versions WHERE id=$1", [version.id])).rows[0].name : null), edited: !!versionId, companies: replaced.length, months: periods.size, values };
       await db.query("UPDATE profit_loss_import_previews SET result=$2 WHERE id=$1", [preview.id, JSON.stringify(outcome)]);
       return outcome;
     });

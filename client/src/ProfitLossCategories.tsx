@@ -4,6 +4,7 @@ import { GroupedAccountsTable } from "./GroupedAccountsTable";
 import { accountHierarchy } from "./account-hierarchy";
 
 const PL_CATEGORY_IDS = [7, 8, 9, 10, 11, 12];
+const BS_CATEGORY_IDS = [1, 2, 3, 4, 5, 6, 13];
 import { columnsForView, customRangeError, monthParam, VIEW_OPTIONS, type MonthYear, type ProfitLossView, type ProfitLossViewMode } from "./profit-loss-view";
 
 const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -29,7 +30,8 @@ async function load(path: string) {
   return response.json();
 }
 
-export function ProfitLossCategories({ companyId, accountsCompanyId, year, onYearChange, fiscalYear, onFiscalYearChange, view, onViewChange }: {
+export function ProfitLossCategories({ companyId, accountsCompanyId, year, onYearChange, fiscalYear, onFiscalYearChange, view, onViewChange, report = "Profit and Loss" }: {
+  report?: "Profit and Loss" | "Balance Sheet";
   companyId: number | "all"; accountsCompanyId?: number; year: number; onYearChange: (year: number) => void;
   fiscalYear: boolean; onFiscalYearChange: (enabled: boolean) => void;
   view: ProfitLossView; onViewChange: (view: ProfitLossView) => void;
@@ -40,10 +42,10 @@ export function ProfitLossCategories({ companyId, accountsCompanyId, year, onYea
   const [allExpanded, setAllExpanded] = useState(true);
   const [parentExpansion, setParentExpansion] = useState<{ expanded: boolean; level?: number; revision: number }>();
   const [level, setLevel] = useState("");
-  // Deepest account level across the Profit and Loss categories (shared chart, cached query).
+  // Deepest account level across the report's categories (shared chart, cached query).
   const chart = useQuery({ queryKey: ["accounts", String(accountsCompanyId ?? companyId)],
     queryFn: () => load(`/api/accounts?company=${accountsCompanyId ?? companyId}`) });
-  const maxLevel = 2 + Math.max(0, ...PL_CATEGORY_IDS.flatMap(id =>
+  const maxLevel = 2 + Math.max(0, ...(report === "Balance Sheet" ? BS_CATEGORY_IDS : PL_CATEGORY_IDS).flatMap(id =>
     accountHierarchy((chart.data ?? []).filter((a: any) => a.category_id === id), "").map(r => r.depth)));
   const levelLabel = (n: number) => n === 1 ? "Level 1 · Account categories" : n === 2 ? "Level 2 · Parent accounts"
     : n === maxLevel ? `Level ${n} · All accounts` : `Level ${n} · Sub-accounts`;
@@ -83,7 +85,8 @@ export function ProfitLossCategories({ companyId, accountsCompanyId, year, onYea
       onChange={event => setIncludeZero(event.target.checked)} /> Include zero</label>
     </div>
     {rangeError ? <p className="profit-loss-period" role="alert">{rangeError}</p> :
-    <ReportAccountCategories companyId={companyId} accountsCompanyId={accountsCompanyId} report="Profit and Loss" names={categoryNames} monthlyYear={year}
+    <ReportAccountCategories companyId={companyId} accountsCompanyId={accountsCompanyId} report={report}
+      names={report === "Balance Sheet" ? balanceSheetNames : categoryNames} monthlyYear={year}
       fiscalYear={!custom && fiscalYear} view={view} includeZero={includeZero} parentExpansion={parentExpansion} onExpansionChange={setAllExpanded} />}
   </>;
 }
@@ -125,8 +128,10 @@ export function BudgetCategories({ companyId, year, onYearChange }: { companyId:
   </>;
 }
 
-export function BalanceSheetCategories({ companyId }: { companyId: number }) {
-  return <ReportAccountCategories companyId={companyId} report="Balance Sheet" names={balanceSheetNames} />;
+// Balance Sheet uses the same controls and month columns as Profit and Loss.
+// Balance Sheet amounts are not stored yet, so every amount cell shows "—".
+export function BalanceSheetCategories(props: Omit<Parameters<typeof ProfitLossCategories>[0], "report" | "accountsCompanyId">) {
+  return <ProfitLossCategories {...props} report="Balance Sheet" />;
 }
 
 function ReportAccountCategories({ companyId, accountsCompanyId, report, names, monthlyYear, fiscalYear = false, view, includeZero = true, parentExpansion, onExpansionChange, figures = true }: {
@@ -156,7 +161,9 @@ function ReportAccountCategories({ companyId, accountsCompanyId, report, names, 
     onClick={() => { accounts.refetch(); categories.refetch(); if (monthlyYear !== undefined && figures) monthly.refetch(); }}>Retry</button></p>;
   const ordered = names.map(name => categories.data.find((c: { name: string }) => c.name === name));
   if (ordered.some(c => !c)) return <p role="alert">A required {report} category is missing from Chart of Accounts.</p>;
-  const columns = monthly.data ? columnsForView(monthly.data, view?.mode ?? "monthly") : undefined;
+  // Only month headings and the period come from the server for Balance Sheet; no amounts exist yet.
+  const reportData = monthly.data && report === "Balance Sheet" ? { ...monthly.data, accounts: {}, importedMonths: [] } : monthly.data;
+  const columns = reportData ? columnsForView(reportData, view?.mode ?? "monthly") : undefined;
   const displayed = ordered.map(c => c.name === "Other Assets" ? { ...c, name: "Other Asset" } : c);
   return <>
     {fiscalYear && monthly.data?.period && <p className="profit-loss-period" role="status" aria-label="Fiscal year period">
@@ -165,8 +172,8 @@ function ReportAccountCategories({ companyId, accountsCompanyId, report, names, 
     {view?.mode === "custom" && monthly.data?.period && <p className="profit-loss-period" role="status" aria-label="Custom period">
       Showing <strong>{monthly.data.period.label}</strong>
     </p>}
-    {monthly.data?.importedMonths?.length > 0 && <p className="profit-loss-period" role="status" aria-label="Imported figures">
-      File version: <strong>{[...new Map<number, string>(monthly.data.importedMonths
+    {reportData?.importedMonths?.length > 0 && <p className="profit-loss-period" role="status" aria-label="Imported figures">
+      File version: <strong>{[...new Map<number, string>(reportData.importedMonths
         .map((m: { versionId: number; versionName: string }) => [m.versionId, m.versionName])).entries()]
         .sort((a, b) => a[0] - b[0]).map(([, name]) => name).join(", ")}</strong>
     </p>}

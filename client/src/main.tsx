@@ -314,6 +314,11 @@ function App() {
     [year, setYear] = useState(2026),
     [profitLossFiscalYear, setProfitLossFiscalYear] = useState(false),
     [profitLossConsolidated, setProfitLossConsolidated] = useState(false),
+    [balanceSheetFiscalYear, setBalanceSheetFiscalYear] = useState(false),
+    [balanceSheetView, setBalanceSheetView] = useState<ProfitLossView>(() => {
+      const [y, mo] = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kuala_Lumpur", year: "numeric", month: "2-digit" }).format(new Date()).split("-").map(Number);
+      return { mode: "monthly", from: { year: y, month: 1 }, to: { year: y, month: mo } };
+    }),
     [profitLossView, setProfitLossView] = useState<ProfitLossView>(() => {
       const [y, mo] = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kuala_Lumpur", year: "numeric", month: "2-digit" }).format(new Date()).split("-").map(Number);
       return { mode: "monthly", from: { year: y, month: 1 }, to: { year: y, month: mo } };
@@ -1349,7 +1354,10 @@ function App() {
               {companiesQ.isPending ? <p role="status">Loading companies…</p> :
                 companiesQ.isError ? <p role="alert">Unable to load company tabs.</p> :
                 <CompanyReportTabs companies={companies} selected={company} onSelect={setCompany} report="Balance Sheet"
-                  renderContent={selectedCompany => <BalanceSheetCategories key={selectedCompany.id} companyId={selectedCompany.id} />} />}
+                  renderContent={selectedCompany => <BalanceSheetCategories key={selectedCompany.id} companyId={selectedCompany.id}
+                    year={year} onYearChange={setYear}
+                    fiscalYear={balanceSheetFiscalYear} onFiscalYearChange={setBalanceSheetFiscalYear}
+                    view={balanceSheetView} onViewChange={setBalanceSheetView} />} />}
               <button className="btn" onClick={() => go("finance")}>Back to Finance</button>
             </section>
           )}

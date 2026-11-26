@@ -174,7 +174,7 @@ export function GroupedAccountsTable({ accounts, categories, filter, search, can
           </Fragment>) : <tr><td colSpan={(months.length ? 2 + months.length : 4) + (canEdit ? 1 : 0)} className="account-category-empty">
             {!includeZero && allRows.length ? "No non-zero accounts for the selected period." : search ? "No matching accounts in this category." : "No accounts in this category yet."}
           </td></tr>)}
-          {showLabelTotals && !monthlyValues && <tr className="account-subtotal-row" data-category-total={category.name}>
+          {showLabelTotals && (!monthlyValues || includeZero) && <tr className="account-subtotal-row" data-category-total={category.name}>
             <th scope="row" colSpan={2}>TOTAL {category.name.toUpperCase()}</th>
             {months.length ? monthlyCells() : <><td /><td /></>}
             {canEdit && <td />}

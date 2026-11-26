@@ -86,6 +86,7 @@ import { AccountResetDialog } from "./AccountResetDialog";
 import { CompanyFiscalYearDialog } from "./CompanyFiscalYearDialog";
 import { formatCompanyYearEnd } from "./company-year-end";
 import { ProfitLossCategories, BalanceSheetCategories } from "./ProfitLossCategories";
+import type { ProfitLossView } from "./profit-loss-view";
 import Decimal from "decimal.js";
 const qc = new QueryClient({
   defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } },
@@ -308,6 +309,10 @@ function App() {
     [page, setPage] = useState("dashboard"),
     [year, setYear] = useState(2026),
     [profitLossFiscalYear, setProfitLossFiscalYear] = useState(false),
+    [profitLossView, setProfitLossView] = useState<ProfitLossView>(() => {
+      const [y, mo] = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kuala_Lumpur", year: "numeric", month: "2-digit" }).format(new Date()).split("-").map(Number);
+      return { mode: "monthly", from: { year: y, month: 1 }, to: { year: y, month: mo } };
+    }),
     [month, setMonth] = useState(11),
     [periodOpen, setPeriodOpen] = useState(false),
     [companyOpen, setCompanyOpen] = useState(false),
@@ -1326,7 +1331,8 @@ function App() {
                 companiesQ.isError ? <p role="alert">Unable to load company tabs.</p> :
                 <CompanyReportTabs companies={companies} selected={company} onSelect={setCompany} report="Profit and Loss" showCompanyTitle={false}
                   renderContent={selectedCompany => <ProfitLossCategories key={selectedCompany.id} companyId={selectedCompany.id} year={year} onYearChange={setYear}
-                    fiscalYear={profitLossFiscalYear} onFiscalYearChange={setProfitLossFiscalYear} />} />}
+                    fiscalYear={profitLossFiscalYear} onFiscalYearChange={setProfitLossFiscalYear}
+                    view={profitLossView} onViewChange={setProfitLossView} />} />}
               <button className="btn" onClick={() => go("finance")}>Back to Finance</button>
             </section>
           )}
@@ -3417,7 +3423,7 @@ function App() {
           setProfitLossImportOpen(false);
           queryClient.invalidateQueries({ queryKey: ["profit-loss-monthly"] });
           queryClient.invalidateQueries({ queryKey: ["profit-loss-import-versions"] });
-          notify(`Import version ${result.versionId} saved: ${result.months} company-month${result.months === 1 ? "" : "s"} across ${result.companies} compan${result.companies === 1 ? "y" : "ies"}.`);
+          notify(result.edited ? `Version ${result.versionId} updated: ${result.months} company-month${result.months === 1 ? "" : "s"} replaced for ${result.companies} compan${result.companies === 1 ? "y" : "ies"}.` : `Import version ${result.versionId} saved: ${result.months} company-month${result.months === 1 ? "" : "s"} across ${result.companies} compan${result.companies === 1 ? "y" : "ies"}.`);
         }} />}
       {accountImportTarget && <AccountImportDialog
         companyId={accountImportTarget.id} companyName={accountImportTarget.name}

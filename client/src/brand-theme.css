@@ -204,6 +204,12 @@ main {
 .profit-loss-zero { display: inline-flex; align-items: center; gap: 8px; min-height: 38px; cursor: pointer; font-size: 11px; }
 .profit-loss-zero input { width: 16px; height: 16px; accent-color: var(--lf-primary); }
 .monthly-accounts { min-width: 1600px; }
+.profit-loss-month-picker { display: flex; flex-wrap: wrap; gap: 6px; border: 0; margin: 0; padding: 0; min-width: 0; }
+.profit-loss-month-picker legend { width: 100%; padding: 0; margin-bottom: 7px; font-size: 10px; font-weight: 550; color: var(--lf-muted); }
+.profit-loss-month-picker select { height: 38px; box-sizing: border-box; border: 1px solid var(--lf-border); border-radius: 5px; padding: 0 11px;
+  color: var(--lf-text); background: var(--lf-card); font-size: 11px; }
+.profit-loss-month-picker select:first-of-type { width: 130px; }
+.profit-loss-month-picker select:last-of-type { width: 90px; }
 .monthly-accounts .account-month-cell { min-width: 90px; text-align: right; white-space: nowrap; }
 .monthly-accounts .account-child-name { min-width: 260px; }
 .grouped-accounts .account-subtotal-row { font-weight: 700; background: color-mix(in srgb, var(--lf-primary) 16%, transparent); border-top: 2px solid var(--lf-primary); }
@@ -1354,6 +1360,11 @@ td strong,
 .pl-import-companies .pl-import-actions .btn + .btn { margin-left: 8px; }
 .pl-import-empty { color: var(--text-muted); }
 .pl-import-versions { margin-top: 0; }
+.pl-import-versions .pl-import-actions { white-space: nowrap; }
+.pl-import-versions .pl-import-actions .btn + .btn { margin-left: 8px; }
+.pl-import-editing { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 14px; margin-bottom: 12px;
+  border: 1px solid var(--lf-primary); border-radius: 6px; background: color-mix(in srgb, var(--lf-primary) 10%, transparent); }
+.pl-import-editing p { margin: 0; }
 .pl-import-tabs { padding: 12px 24px; }
 .pl-import-versions table { min-width: 0; }
 .pl-import-versions td { vertical-align: top; }

@@ -26,9 +26,11 @@ export function GroupedAccountsTable({ accounts, categories, filter, search, can
   parentExpansion?: { expanded: boolean; revision: number };
   onExpansionChange?: (expanded: boolean) => void;
 }) {
-  const months = monthlyYear === undefined ? [] : ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  // Column headings come from the server (or the selected view); default to calendar months.
+  const months = monthlyYear === undefined ? [] : monthlyValues?.monthLabels ??
+    ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"].map(m => `${m} ${monthlyYear}`);
   const formatAmount = (value: string) => Number(value).toLocaleString("en-MY", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const monthlyCells = (values?: string[]) => months.map((month, index) => <td key={month} className="account-month-cell"
+  const monthlyCells = (values?: string[]) => months.map((month, index) => <td key={index} className="account-month-cell"
     title={values ? "MYR · Posted ledger · Parent accounts include child balances" : "Financial amount not configured"}>
     {values ? formatAmount(values[index]) : "—"}</td>);
   const [collapsed, setCollapsed] = useState<Set<number | null>>(() => new Set());
@@ -60,9 +62,10 @@ export function GroupedAccountsTable({ accounts, categories, filter, search, can
   const groups = [...categories, ...(includeUncategorized ? [{ id: null, name: "Uncategorized" }] : [])]
     .filter(c => filter === "all" || (c.id === null ? filter === "uncategorized" : String(c.id) === filter));
   return <div className="grouped-accounts-scroll">
-    <table className={`grouped-accounts${months.length ? " monthly-accounts" : ""}`} aria-label={tableLabel}>
+    <table className={`grouped-accounts${months.length ? " monthly-accounts" : ""}`} aria-label={tableLabel}
+      style={months.length ? { minWidth: Math.max(640, 400 + months.length * 100) } : undefined}>
       <thead><tr><th>GL Code</th><th>Account name</th>
-        {months.length ? months.map((month, index) => <th key={month} className="account-month-cell" scope="col">{monthlyValues?.monthLabels?.[index] ?? `${month} ${monthlyYear}`}</th>) : <><th>Account type</th><th>Status</th></>}
+        {months.length ? months.map((month, index) => <th key={index} className="account-month-cell" scope="col">{month}</th>) : <><th>Account type</th><th>Status</th></>}
         {canEdit && <th>Actions</th>}</tr></thead>
       {groups.map(category => {
         const expanded = !collapsed.has(category.id);
@@ -89,7 +92,7 @@ export function GroupedAccountsTable({ accounts, categories, filter, search, can
         });
         return <tbody key={category.id ?? "uncategorized"} aria-label={category.name}>
           {monthlyValues && months.length > 0 && ["Cost of Goods Sold", "Other Income", "Expenses", "Tax"].includes(category.name) &&
-            <tr className="account-section-spacer" aria-hidden="true"><td colSpan={14 + (canEdit ? 1 : 0)} /></tr>}
+            <tr className="account-section-spacer" aria-hidden="true"><td colSpan={2 + months.length + (canEdit ? 1 : 0)} /></tr>}
           <tr className="account-category-row">
             <th scope="rowgroup" colSpan={months.length ? 2 : 4}>
               <button className="account-category-toggle" type="button"
@@ -100,7 +103,7 @@ export function GroupedAccountsTable({ accounts, categories, filter, search, can
                 <span>{category.name} <small>({rows.length})</small></span>
               </button>
             </th>
-            {months.map(month => <td key={month} className="account-month-cell" />)}
+            {months.map((_, index) => <td key={index} className="account-month-cell" />)}
             {canEdit && <td><button className="btn" type="button"
               aria-label={`Add account under ${category.name}`}
               onClick={() => {
@@ -147,8 +150,8 @@ export function GroupedAccountsTable({ accounts, categories, filter, search, can
                 <th scope="row" colSpan={2} style={{ paddingLeft: 16 + subtotal.depth * 24 }}>{subtotal.label}</th>
                 {monthlyCells(monthlyValues.accounts[subtotal.code])}
               </tr>)}
-          </Fragment>) : <tr><td colSpan={(months.length ? 14 : 4) + (canEdit ? 1 : 0)} className="account-category-empty">
-            {!includeZero && allRows.length ? "No non-zero accounts for the selected year." : search ? "No matching accounts in this category." : "No accounts in this category yet."}
+          </Fragment>) : <tr><td colSpan={(months.length ? 2 + months.length : 4) + (canEdit ? 1 : 0)} className="account-category-empty">
+            {!includeZero && allRows.length ? "No non-zero accounts for the selected period." : search ? "No matching accounts in this category." : "No accounts in this category yet."}
           </td></tr>)}
           {monthlyValues && months.length > 0 && category.name === "Sales" && showValues(monthlyValues.salesTotals) && <tr className="account-subtotal-row">
             <th scope="row" colSpan={2}>Total Sales</th>

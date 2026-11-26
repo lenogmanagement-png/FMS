@@ -1462,7 +1462,7 @@ app.get("/api/documents/:id/pdf", async (req: any, res) => {
 app.use("/api", operations({ access, writer, management, audit, fail }));
 app.use("/api", accountImports({ access, writer, fail, upload, uploadGuard }));
 app.use("/api", accountReset({ access, writer, fail }));
-app.use("/api", profitLossMonthly({ access }));
+app.use("/api", profitLossMonthly({ access, fail }));
 app.use("/api", profitLossImports({ access, writer, fail, upload, uploadGuard }));
 app.use("/api", imports({ access, writer, audit, fail, upload, uploadGuard }));
 app.use("/api", (_req, res) =>

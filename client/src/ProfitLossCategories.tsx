@@ -1,6 +1,21 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { GroupedAccountsTable } from "./GroupedAccountsTable";
+import { columnsForView, customRangeError, monthParam, VIEW_OPTIONS, type MonthYear, type ProfitLossView, type ProfitLossViewMode } from "./profit-loss-view";
+
+const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+function MonthYearPicker({ label, value, onChange }: { label: string; value: MonthYear; onChange: (value: MonthYear) => void }) {
+  return <fieldset className="profit-loss-month-picker">
+    <legend>{label}</legend>
+    <select aria-label={`${label} month`} value={value.month} onChange={e => onChange({ ...value, month: Number(e.target.value) })}>
+      {MONTH_NAMES.map((name, i) => <option key={name} value={i + 1}>{name}</option>)}
+    </select>
+    <select aria-label={`${label} year`} value={value.year} onChange={e => onChange({ ...value, year: Number(e.target.value) })}>
+      {Array.from({ length: 101 }, (_, i) => 2000 + i).map(y => <option key={y} value={y}>{y}</option>)}
+    </select>
+  </fieldset>;
+}
 
 const categoryNames = ["Sales", "Sales Adjustment", "Cost of Goods Sold", "Other Income", "Expenses", "Tax"];
 const balanceSheetNames = ["Current Asset", "Non-Current Asset", "Other Assets", "Current Liability", "Non-Current Liability", "Capital", "Retained Earnings"];
@@ -11,15 +26,27 @@ async function load(path: string) {
   return response.json();
 }
 
-export function ProfitLossCategories({ companyId, year, onYearChange, fiscalYear, onFiscalYearChange }: {
+export function ProfitLossCategories({ companyId, year, onYearChange, fiscalYear, onFiscalYearChange, view, onViewChange }: {
   companyId: number; year: number; onYearChange: (year: number) => void;
   fiscalYear: boolean; onFiscalYearChange: (enabled: boolean) => void;
+  view: ProfitLossView; onViewChange: (view: ProfitLossView) => void;
 }) {
+  const custom = view.mode === "custom";
+  const rangeError = custom ? customRangeError(view) : "";
   const [includeZero, setIncludeZero] = useState(true);
   const [allExpanded, setAllExpanded] = useState(true);
   const [parentExpansion, setParentExpansion] = useState<{ expanded: boolean; revision: number }>();
   return <>
     <div className="profit-loss-controls">
+    <label className="field profit-loss-year"><span>View</span>
+      <select aria-label="View" value={view.mode} onChange={event => onViewChange({ ...view, mode: event.target.value as ProfitLossViewMode })}>
+        {VIEW_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+      </select>
+    </label>
+    {custom ? <>
+      <MonthYearPicker label="From" value={view.from} onChange={from => onViewChange({ ...view, from })} />
+      <MonthYearPicker label="To" value={view.to} onChange={to => onViewChange({ ...view, to })} />
+    </> : <>
     <label className="field profit-loss-year"><span>Financial year</span>
       <select aria-label="Financial year" value={year} disabled={fiscalYear} onChange={event => onYearChange(Number(event.target.value))}>
         {Array.from({ length: 101 }, (_, index) => 2000 + index).map(value => <option key={value} value={value}>{value}</option>)}
@@ -27,6 +54,7 @@ export function ProfitLossCategories({ companyId, year, onYearChange, fiscalYear
     </label>
     <label className="profit-loss-zero"><input type="checkbox" checked={fiscalYear}
       onChange={event => onFiscalYearChange(event.target.checked)} /> Fiscal Year</label>
+    </>}
     <button className="btn" type="button" onClick={() =>
       setParentExpansion(previous => ({ expanded: !allExpanded, revision: (previous?.revision ?? 0) + 1 }))}>
       {allExpanded ? "Collapse all" : "Expand all"}
@@ -34,8 +62,9 @@ export function ProfitLossCategories({ companyId, year, onYearChange, fiscalYear
     <label className="profit-loss-zero"><input type="checkbox" checked={includeZero}
       onChange={event => setIncludeZero(event.target.checked)} /> Include zero</label>
     </div>
+    {rangeError ? <p className="profit-loss-period" role="alert">{rangeError}</p> :
     <ReportAccountCategories companyId={companyId} report="Profit and Loss" names={categoryNames} monthlyYear={year}
-      fiscalYear={fiscalYear} includeZero={includeZero} parentExpansion={parentExpansion} onExpansionChange={setAllExpanded} />
+      fiscalYear={!custom && fiscalYear} view={view} includeZero={includeZero} parentExpansion={parentExpansion} onExpansionChange={setAllExpanded} />}
   </>;
 }
 
@@ -43,14 +72,16 @@ export function BalanceSheetCategories({ companyId }: { companyId: number }) {
   return <ReportAccountCategories companyId={companyId} report="Balance Sheet" names={balanceSheetNames} />;
 }
 
-function ReportAccountCategories({ companyId, report, names, monthlyYear, fiscalYear = false, includeZero = true, parentExpansion, onExpansionChange }: {
+function ReportAccountCategories({ companyId, report, names, monthlyYear, fiscalYear = false, view, includeZero = true, parentExpansion, onExpansionChange }: {
+  view?: ProfitLossView;
   companyId: number; report: string; names: string[]; monthlyYear?: number; includeZero?: boolean;
   parentExpansion?: { expanded: boolean; revision: number }; onExpansionChange?: (expanded: boolean) => void;
   fiscalYear?: boolean;
 }) {
   const monthly = useQuery({
-    queryKey: ["profit-loss-monthly", String(companyId), fiscalYear ? "fiscal" : monthlyYear],
-    queryFn: () => load(`/api/profit-loss/monthly?company=${companyId}&${fiscalYear ? "fiscalYear=true" : `year=${monthlyYear}`}`),
+    queryKey: ["profit-loss-monthly", String(companyId), view?.mode === "custom" ? `${monthParam(view.from)}..${monthParam(view.to)}` : fiscalYear ? "fiscal" : monthlyYear],
+    queryFn: () => load(`/api/profit-loss/monthly?company=${companyId}&${view?.mode === "custom" ? `from=${monthParam(view.from)}&to=${monthParam(view.to)}`
+      : fiscalYear ? "fiscalYear=true" : `year=${monthlyYear}`}`),
     enabled: monthlyYear !== undefined,
   });
   const accounts = useQuery({
@@ -66,10 +97,14 @@ function ReportAccountCategories({ companyId, report, names, monthlyYear, fiscal
     onClick={() => { accounts.refetch(); categories.refetch(); if (monthlyYear !== undefined) monthly.refetch(); }}>Retry</button></p>;
   const ordered = names.map(name => categories.data.find((c: { name: string }) => c.name === name));
   if (ordered.some(c => !c)) return <p role="alert">A required {report} category is missing from Chart of Accounts.</p>;
+  const columns = monthly.data ? columnsForView(monthly.data, view?.mode ?? "monthly") : undefined;
   const displayed = ordered.map(c => c.name === "Other Assets" ? { ...c, name: "Other Asset" } : c);
   return <>
     {fiscalYear && monthly.data?.period && <p className="profit-loss-period" role="status" aria-label="Fiscal year period">
       Current fiscal year: <strong>{monthly.data.period.label}</strong> · Company year end: {monthly.data.period.yearEnd}
+    </p>}
+    {view?.mode === "custom" && monthly.data?.period && <p className="profit-loss-period" role="status" aria-label="Custom period">
+      Showing <strong>{monthly.data.period.label}</strong>
     </p>}
     {monthly.data?.importedMonths?.length > 0 && <p className="profit-loss-period" role="status" aria-label="Imported figures">
       Imported from AutoCount: <strong>{monthly.data.importedMonths.map((m: { month: number }) => monthly.data.monthLabels[m.month - 1]).join(", ")}</strong>
@@ -93,6 +128,6 @@ function ReportAccountCategories({ companyId, report, names, monthlyYear, fiscal
           a.code === "602-3000" && a.parent_code === "602-0000" && a.category_id === 9)
           ? { "602-3000": "Total Administrative Fulfillment" } : {}),
       } : {}}
-      tableLabel={`${report} account categories`} monthlyYear={monthlyYear} monthlyValues={monthly.data} showAccountDescription={report !== "Profit and Loss"} />
+      tableLabel={`${report} account categories`} monthlyYear={monthlyYear} monthlyValues={columns} showAccountDescription={report !== "Profit and Loss"} />
   </>;
 }

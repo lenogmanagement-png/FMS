@@ -57,3 +57,25 @@ export function reportPeriod(year: number, yearEnd?: string, now = new Date()) {
     months,
   };
 }
+
+export const MAX_CUSTOM_MONTHS = 36;
+
+// Custom ranges are whole calendar months; days are never selectable.
+export function customPeriod(from: { year: number; month: number }, to: { year: number; month: number }) {
+  const count = (to.year * 12 + to.month) - (from.year * 12 + from.month) + 1;
+  if (count < 1) throw new RangeError("The start month must be on or before the end month.");
+  if (count > MAX_CUSTOM_MONTHS) throw new RangeError(`Choose a range of ${MAX_CUSTOM_MONTHS} months or fewer.`);
+  const boundaries = Array.from({ length: count + 1 }, (_, index) => new Date(Date.UTC(from.year, from.month - 1 + index, 1)));
+  return {
+    mode: "custom",
+    year: from.year,
+    yearEnd: undefined,
+    start: iso(boundaries[0]),
+    end: iso(previousDay(boundaries[count])),
+    endExclusive: iso(boundaries[count]),
+    label: `${monthLabel(boundaries[0])} – ${monthLabel(previousDay(boundaries[count]))}`,
+    months: boundaries.slice(0, count).map((start, index) => ({
+      month: index + 1, start_date: iso(start), end_date: iso(boundaries[index + 1]), label: monthLabel(start),
+    })),
+  };
+}

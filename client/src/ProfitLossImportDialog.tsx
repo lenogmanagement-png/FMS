@@ -25,7 +25,7 @@ export function ProfitLossImportDialog({ scopeCompanyId, companies, onClose, onI
   scopeCompanyId: number;
   companies: Company[];
   onClose: () => void;
-  onImported: (result: { versionId: number; companies: number; months: number }) => void;
+  onImported: (result: { versionId: number; edited: boolean; companies: number; months: number }) => void;
   onApplied: (versionId: number) => void;
 }) {
   const [files, setFiles] = useState<Record<number, File>>({});
@@ -35,6 +35,8 @@ export function ProfitLossImportDialog({ scopeCompanyId, companies, onClose, onI
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [tab, setTab] = useState<"upload" | "versions">("upload");
+  const [editing, setEditing] = useState<Version | null>(null);
+  const currentFiles = (companyId: number) => editing?.companies.find(c => c.id === companyId)?.filenames ?? [];
   const inputs = useRef<Record<number, HTMLInputElement | null>>({});
   const selected = companies.filter(c => files[c.id]);
 
@@ -59,7 +61,7 @@ export function ProfitLossImportDialog({ scopeCompanyId, companies, onClose, onI
   }
   async function discard(close: boolean) {
     if (preview) await request(`/${preview.id}`, "DELETE");
-    setPreview(null); setFiles({}); setAssignments({}); setOpenEntry(null);
+    setPreview(null); setFiles({}); setAssignments({}); setOpenEntry(null); setEditing(null);
     Object.values(inputs.current).forEach(el => { if (el) el.value = ""; });
     if (close) onClose();
   }
@@ -110,10 +112,20 @@ export function ProfitLossImportDialog({ scopeCompanyId, companies, onClose, onI
             }}>{label}</button>)}
       </div>
       {tab === "versions" && <div className="account-import-body" id="pl-import-panel-versions" role="tabpanel" aria-labelledby="pl-import-tab-versions">
-        <UploadVersions scopeCompanyId={scopeCompanyId} disabled={busy} onApplied={onApplied} />
+        <UploadVersions scopeCompanyId={scopeCompanyId} disabled={busy} onApplied={onApplied}
+          editDisabled={busy || !!preview} editingId={editing?.id ?? null}
+          onEdit={v => { setFiles({}); setError(""); Object.values(inputs.current).forEach(el => { if (el) el.value = ""; });
+            setEditing(v); setTab("upload"); }} />
       </div>}
       <div className="account-import-body" id="pl-import-panel-upload" role="tabpanel" aria-labelledby="pl-import-tab-upload" hidden={tab !== "upload"}>
-        <p>Upload the AutoCount Profit and Loss export for each company you want to update, preview, then confirm. All files are saved together as one import version.</p>
+        {editing ? <div className="pl-import-editing" role="status">
+          <p><strong>Editing Version {editing.id}.</strong> Upload a file for each company you want to replace or add, preview, then save.
+            Companies without a new file keep their current figures. {editing.active_count > 0
+              ? "This version is in use, so Profit and Loss updates as soon as you save."
+              : "This version is not in use; apply it from Upload versions to use its figures."}</p>
+          <button className="btn" type="button" disabled={busy || !!preview} onClick={() => { setEditing(null); setFiles({});
+            Object.values(inputs.current).forEach(el => { if (el) el.value = ""; }); }}>Stop editing</button>
+        </div> : <p>Upload the AutoCount Profit and Loss export for each company you want to update, preview, then confirm. All files are saved together as one import version.</p>}
         <p>Each confirmed month replaces any earlier imported figures for that company and month. Parent accounts are recalculated from their child accounts, so totals are not double-counted. Nothing is saved until you confirm.</p>
         {!preview && <div className="account-import-preview pl-import-companies">
           <table aria-label="Companies to import">
@@ -125,11 +137,12 @@ export function ProfitLossImportDialog({ scopeCompanyId, companies, onClose, onI
                   aria-label={`Upload file for ${c.name}`}
                   onChange={e => { const f = e.target.files?.[0]; setError("");
                     setFiles(s => { const next = { ...s }; if (f) next[c.id] = f; else delete next[c.id]; return next; }); }} />
-                {files[c.id] ? <span className="pl-import-filename">{files[c.id].name}</span> : <span className="pl-import-empty">No file</span>}
+                {files[c.id] ? <span className="pl-import-filename">{files[c.id].name}{currentFiles(c.id).length > 0 && <small className="pl-import-empty"> · replaces {currentFiles(c.id).join(", ")}</small>}</span>
+                  : currentFiles(c.id).length ? <span>Current: {currentFiles(c.id).join(", ")}</span> : <span className="pl-import-empty">No file</span>}
               </td>
               <td className="pl-import-actions">
                 <button className="btn" type="button" disabled={busy} onClick={() => inputs.current[c.id]?.click()}>
-                  {files[c.id] ? "Change" : "Upload"}</button>
+                  {files[c.id] ? "Change" : currentFiles(c.id).length ? "Replace" : "Upload"}</button>
                 {files[c.id] && <button className="btn" type="button" disabled={busy} aria-label={`Remove file for ${c.name}`}
                   onClick={() => { setFiles(s => { const next = { ...s }; delete next[c.id]; return next; });
                     const el = inputs.current[c.id]; if (el) el.value = ""; }}>Remove</button>}
@@ -211,6 +224,7 @@ export function ProfitLossImportDialog({ scopeCompanyId, companies, onClose, onI
         {!preview ? <button className="btn primary" disabled={!selected.length || busy} onClick={() => act(upload)}>Preview upload</button> :
           <button className="btn primary" disabled={busy || !canConfirm} onClick={() => act(async () => {
             const result = await request(`/${preview.id}/confirm`, "POST", {
+              ...(editing ? { versionId: editing.id } : {}),
               assignments: entries.map(e => {
                 const a = assignments[e.key];
                 const [year, month] = (a.mtd || "").split("-").map(Number);
@@ -218,7 +232,7 @@ export function ProfitLossImportDialog({ scopeCompanyId, companies, onClose, onI
               }),
             });
             onImported(result);
-          })}>Confirm import</button>}
+          })}>{editing ? `Save changes to Version ${editing.id}` : "Confirm import"}</button>}
         </>}
       </div>
     </section>
@@ -226,13 +240,16 @@ export function ProfitLossImportDialog({ scopeCompanyId, companies, onClose, onI
 }
 
 type Version = {
-  id: number; created_at: string; applied_at: string; filenames: string[]; created_by: string;
-  period_count: number; active_count: number; companies: { name: string; months: string }[];
+  id: number; created_at: string; applied_at: string; edited_at: string | null; edited_by: string | null; filenames: string[]; created_by: string;
+  period_count: number; active_count: number; companies: { id: number; name: string; months: string; filenames: string[] }[];
 };
 const dateTime = (value: string) => new Date(value).toLocaleString("en-GB", {
   day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Kuala_Lumpur" });
 
-function UploadVersions({ scopeCompanyId, disabled, onApplied }: { scopeCompanyId: number; disabled: boolean; onApplied: (id: number) => void }) {
+function UploadVersions({ scopeCompanyId, disabled, onApplied, onEdit, editDisabled, editingId }: {
+  scopeCompanyId: number; disabled: boolean; onApplied: (id: number) => void;
+  onEdit: (version: Version) => void; editDisabled: boolean; editingId: number | null;
+}) {
   const queryClient = useQueryClient();
   const [confirming, setConfirming] = useState<number | null>(null);
   const versions = useQuery<Version[]>({
@@ -270,7 +287,8 @@ function UploadVersions({ scopeCompanyId, disabled, onApplied }: { scopeCompanyI
             const status = v.active_count === v.period_count ? "In use" : v.active_count > 0 ? `Partly in use (${v.active_count} of ${v.period_count} months)` : "Not in use";
             return <tr key={v.id} className={v.active_count ? "pl-version-active" : ""}>
               <td><strong>Version {v.id}</strong>{v.id === latest && <span className="pl-version-tag">Latest</span>}</td>
-              <td>{dateTime(v.created_at)}{v.applied_at !== v.created_at && <><br /><small>Applied {dateTime(v.applied_at)}</small></>}</td>
+              <td>{dateTime(v.created_at)}{v.applied_at !== v.created_at && <><br /><small>Applied {dateTime(v.applied_at)}</small></>}
+                {v.edited_at && <><br /><small>Edited {dateTime(v.edited_at)}{v.edited_by ? ` by ${v.edited_by}` : ""}</small></>}</td>
               <td>{v.created_by}</td>
               <td>{v.companies.map(c => <div key={c.name}><strong>{c.name}</strong>: {c.months}</div>)}
                 <small>{v.filenames.join(", ")}</small></td>
@@ -280,8 +298,12 @@ function UploadVersions({ scopeCompanyId, disabled, onApplied }: { scopeCompanyI
                   <button className="btn primary" type="button" disabled={disabled || apply.isPending}
                     aria-label={`Confirm apply version ${v.id}`} onClick={() => apply.mutate(v.id)}>Confirm apply</button>
                   <button className="btn" type="button" disabled={apply.isPending} onClick={() => setConfirming(null)}>Cancel</button>
-                </> : <button className="btn" type="button" disabled={disabled || apply.isPending || v.active_count === v.period_count}
-                  aria-label={`Apply version ${v.id}`} onClick={() => { apply.reset(); setConfirming(v.id); }}>Apply</button>}
+                </> : <>
+                  <button className="btn" type="button" disabled={editDisabled || editingId === v.id}
+                    aria-label={`Edit version ${v.id}`} onClick={() => onEdit(v)}>{editingId === v.id ? "Editing" : "Edit"}</button>
+                  <button className="btn" type="button" disabled={disabled || apply.isPending || v.active_count === v.period_count}
+                    aria-label={`Apply version ${v.id}`} onClick={() => { apply.reset(); setConfirming(v.id); }}>Apply</button>
+                </>}
               </td>
             </tr>;
           })}</tbody>

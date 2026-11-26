@@ -1,0 +1,22 @@
+import { test, expect } from "@playwright/test";
+test("Profit and Loss switches between monthly, quarterly, yearly and custom month ranges", async ({ page }) => {
+  await page.request.post("/api/auth/login", { data: { email: "director@lenog.demo", password: "LenogDemo2026!" } });
+  expect((await page.request.get("/api/profit-loss/monthly?company=1&from=2026-05&to=2026-02")).status()).toBe(400);
+  await page.setViewportSize({ width: 1400, height: 800 });
+  await page.goto("/");
+  await page.locator("nav").getByRole("button", { name: "Profit and Loss", exact: true }).click();
+  const view = page.getByLabel("View", { exact: true });
+  const table = page.getByRole("table", { name: "Profit and Loss account categories" });
+  await view.selectOption("quarterly");
+  await expect(table.locator("thead th")).toHaveCount(6);
+  await view.selectOption("yearly");
+  await expect(table.locator("thead th")).toHaveCount(3);
+  await view.selectOption("custom");
+  await page.getByLabel("From month").selectOption("11");
+  await page.getByLabel("From year").selectOption("2025");
+  await page.getByLabel("To month").selectOption("2");
+  await page.getByLabel("To year").selectOption("2026");
+  await expect(table.locator("thead th")).toHaveCount(7);
+  await page.getByLabel("From year").selectOption("2027");
+  await expect(page.getByRole("alert")).toContainText("start month");
+});

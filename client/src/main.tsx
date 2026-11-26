@@ -3412,9 +3412,11 @@ function App() {
         scopeCompanyId={(companies.find((c: any) => String(c.id) === company) ?? companies[0])?.id}
         companies={companies}
         onClose={() => setProfitLossImportOpen(false)}
+        onApplied={versionId => notify(`Version ${versionId} applied. Profit and Loss now shows its figures.`)}
         onImported={result => {
           setProfitLossImportOpen(false);
           queryClient.invalidateQueries({ queryKey: ["profit-loss-monthly"] });
+          queryClient.invalidateQueries({ queryKey: ["profit-loss-import-versions"] });
           notify(`Import version ${result.versionId} saved: ${result.months} company-month${result.months === 1 ? "" : "s"} across ${result.companies} compan${result.companies === 1 ? "y" : "ies"}.`);
         }} />}
       {accountImportTarget && <AccountImportDialog

@@ -27,11 +27,42 @@ export function profitLossImports({ access, writer, fail, upload, uploadGuard }:
 
   router.get("/profit-loss-imports", async (req: any, res) => {
     const companies = await allowedCompanies(req);
+    // Newest upload first. A period is "in use" when this version is the most
+    // recently applied version for that company and month.
     res.json(await query(
-      `SELECT v.id,v.created_at,v.filenames,v.company_count,v.period_count,u.name AS created_by
-       FROM profit_loss_import_versions v JOIN users u ON u.id=v.created_by
-       WHERE NOT EXISTS (SELECT 1 FROM profit_loss_import_periods p WHERE p.version_id=v.id AND NOT p.company_id=ANY($1))
-       ORDER BY v.id DESC LIMIT 10`, [companies]));
+      `WITH winners AS (
+         SELECT DISTINCT ON (p.company_id,p.year,p.month) p.company_id,p.year,p.month,p.version_id
+         FROM profit_loss_import_periods p JOIN profit_loss_import_versions v ON v.id=p.version_id
+         ORDER BY p.company_id,p.year,p.month,v.applied_at DESC,v.id DESC)
+       SELECT v.id,v.created_at,v.applied_at,v.filenames,u.name AS created_by,
+         count(*)::int AS period_count,
+         count(w.version_id)::int AS active_count,
+         (SELECT json_agg(x ORDER BY x.name) FROM (
+            SELECT c.name, string_agg(to_char(make_date(p2.year,p2.month,1),'Mon YYYY'),', ' ORDER BY p2.year,p2.month) AS months
+            FROM profit_loss_import_periods p2 JOIN companies c ON c.id=p2.company_id
+            WHERE p2.version_id=v.id GROUP BY c.name) x) AS companies
+       FROM profit_loss_import_versions v
+       JOIN users u ON u.id=v.created_by
+       JOIN profit_loss_import_periods p ON p.version_id=v.id
+       LEFT JOIN winners w ON w.version_id=v.id AND w.company_id=p.company_id AND w.year=p.year AND w.month=p.month
+       WHERE NOT EXISTS (SELECT 1 FROM profit_loss_import_periods q WHERE q.version_id=v.id AND NOT q.company_id=ANY($1))
+       GROUP BY v.id,u.name
+       ORDER BY v.id DESC LIMIT 50`, [companies]));
+  });
+
+  router.post("/profit-loss-imports/versions/:id/apply", async (req: any, res) => {
+    writer(req.user);
+    const id = z.coerce.number().int().positive().parse(req.params.id);
+    const companyIds = (await query("SELECT DISTINCT company_id FROM profit_loss_import_periods WHERE version_id=$1", [id])).map((r: any) => r.company_id);
+    if (!companyIds.length) throw fail("Upload version not found.", 404);
+    for (const companyId of companyIds) await companyAccess(req, companyId);
+    await transaction(async db => {
+      await db.query("UPDATE profit_loss_import_versions SET applied_at=now() WHERE id=$1", [id]);
+      for (const companyId of companyIds)
+        await db.query("INSERT INTO audit_logs(company_id,user_id,action,entity,entity_id) VALUES($1,$2,'Apply Profit and Loss import version','profit_loss_import_version',$3)",
+          [companyId, req.user.id, String(id)]);
+    });
+    res.json({ ok: true, versionId: id });
   });
 
   router.post("/profit-loss-imports/preview", uploadGuard, upload.array("files", MAX_FILES), async (req: any, res) => {

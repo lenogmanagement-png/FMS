@@ -87,7 +87,7 @@ export async function loadMonthlyProfitLoss(db: PoolClient, companyId: number, y
        GROUP BY a.code,p.month`,
       [companyId, period.start, period.endExclusive, JSON.stringify(period.months)])).rows;
     // Imported AutoCount figures cover whole calendar months; the newest
-    // version for a month replaces the ledger figures for that month.
+    // version applied most recently for a month replaces the ledger figures.
     const calendarMonths = period.months.flatMap(m => {
       const [y, mo, d] = m.start_date.split("-").map(Number);
       const [ey, emo, ed] = m.end_date.split("-").map(Number);
@@ -99,7 +99,7 @@ export async function loadMonthlyProfitLoss(db: PoolClient, companyId: number, y
          SELECT DISTINCT ON (w.month) w.month,p.version_id,p.year,p.month AS cm,v.created_at
          FROM wanted w JOIN profit_loss_import_periods p ON p.company_id=$1 AND p.year=w.year AND p.month=w."calendarMonth"
          JOIN profit_loss_import_versions v ON v.id=p.version_id
-         ORDER BY w.month,p.version_id DESC)
+         ORDER BY w.month,v.applied_at DESC,p.version_id DESC)
        SELECT l.month,l.version_id,l.created_at,
          COALESCE(json_agg(json_build_object('code',iv.account_code,'amount',iv.amount::text)) FILTER (WHERE iv.account_code IS NOT NULL),'[]') AS rows
        FROM latest l LEFT JOIN profit_loss_import_values iv

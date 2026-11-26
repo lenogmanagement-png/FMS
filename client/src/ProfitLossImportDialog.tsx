@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 type Column = { column: number; label: string; kind: "month" | "mtd" | "ignored"; year?: number; month?: number };
 type Line = { row: number; code: string; name: string; depth: number; fileAmounts: string[]; errors: string[] };
@@ -20,11 +21,12 @@ function currentMonth() {
   return parts.slice(0, 7);
 }
 
-export function ProfitLossImportDialog({ scopeCompanyId, companies, onClose, onImported }: {
+export function ProfitLossImportDialog({ scopeCompanyId, companies, onClose, onImported, onApplied }: {
   scopeCompanyId: number;
   companies: Company[];
   onClose: () => void;
   onImported: (result: { versionId: number; companies: number; months: number }) => void;
+  onApplied: (versionId: number) => void;
 }) {
   const [files, setFiles] = useState<Record<number, File>>({});
   const [preview, setPreview] = useState<Preview | null>(null);
@@ -121,6 +123,7 @@ export function ProfitLossImportDialog({ scopeCompanyId, companies, onClose, onI
           </table>
         </div>}
         {selected.length > 0 && !preview && <p>{selected.length} of {companies.length} companies have a file.</p>}
+        {!preview && <UploadVersions scopeCompanyId={scopeCompanyId} disabled={busy} onApplied={onApplied} />}
         {error && <p role="alert">{error}</p>}
         {busy && <p role="status">Processing…</p>}
         {preview && <>
@@ -204,4 +207,72 @@ export function ProfitLossImportDialog({ scopeCompanyId, companies, onClose, onI
       </div>
     </section>
   </div>;
+}
+
+type Version = {
+  id: number; created_at: string; applied_at: string; filenames: string[]; created_by: string;
+  period_count: number; active_count: number; companies: { name: string; months: string }[];
+};
+const dateTime = (value: string) => new Date(value).toLocaleString("en-GB", {
+  day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Kuala_Lumpur" });
+
+function UploadVersions({ scopeCompanyId, disabled, onApplied }: { scopeCompanyId: number; disabled: boolean; onApplied: (id: number) => void }) {
+  const queryClient = useQueryClient();
+  const [confirming, setConfirming] = useState<number | null>(null);
+  const versions = useQuery<Version[]>({
+    queryKey: ["profit-loss-import-versions"],
+    queryFn: async () => {
+      const r = await fetch(`/api/profit-loss-imports?company=${scopeCompanyId}`);
+      if (!r.ok) throw Error("Unable to load upload versions.");
+      return r.json();
+    },
+  });
+  const apply = useMutation({
+    mutationFn: async (id: number) => {
+      const r = await fetch(`/api/profit-loss-imports/versions/${id}/apply?company=${scopeCompanyId}`, { method: "POST" });
+      const body = await r.json().catch(() => ({}));
+      if (!r.ok) throw Error(body.error || "Unable to apply this version.");
+      return id;
+    },
+    onSuccess: id => {
+      setConfirming(null);
+      queryClient.invalidateQueries({ queryKey: ["profit-loss-import-versions"] });
+      queryClient.invalidateQueries({ queryKey: ["profit-loss-monthly"] });
+      onApplied(id);
+    },
+  });
+  const latest = versions.data?.[0]?.id;
+  return <section className="pl-import-versions" aria-label="Upload versions">
+    <h3>Upload versions</h3>
+    <p>Every confirmed upload is saved as a version. Apply an earlier version to use its figures again; newer versions stay in the list and can be applied back at any time.</p>
+    {versions.isPending ? <p role="status">Loading upload versions…</p> :
+      versions.isError ? <p role="alert">{(versions.error as Error).message} <button className="btn" onClick={() => versions.refetch()}>Retry</button></p> :
+      !versions.data.length ? <p className="pl-import-empty">No uploads yet. Your first confirmed upload will appear here as Version 1.</p> :
+      <div className="account-import-preview">
+        <table aria-label="Upload versions">
+          <thead><tr>{["Version", "Uploaded", "By", "Companies and months", "Status", ""].map(h => <th key={h}>{h}</th>)}</tr></thead>
+          <tbody>{versions.data.map(v => {
+            const status = v.active_count === v.period_count ? "In use" : v.active_count > 0 ? `Partly in use (${v.active_count} of ${v.period_count} months)` : "Not in use";
+            return <tr key={v.id} className={v.active_count ? "pl-version-active" : ""}>
+              <td><strong>Version {v.id}</strong>{v.id === latest && <span className="pl-version-tag">Latest</span>}</td>
+              <td>{dateTime(v.created_at)}{v.applied_at !== v.created_at && <><br /><small>Applied {dateTime(v.applied_at)}</small></>}</td>
+              <td>{v.created_by}</td>
+              <td>{v.companies.map(c => <div key={c.name}><strong>{c.name}</strong>: {c.months}</div>)}
+                <small>{v.filenames.join(", ")}</small></td>
+              <td>{status}</td>
+              <td className="pl-import-actions">
+                {confirming === v.id ? <>
+                  <button className="btn primary" type="button" disabled={disabled || apply.isPending}
+                    aria-label={`Confirm apply version ${v.id}`} onClick={() => apply.mutate(v.id)}>Confirm apply</button>
+                  <button className="btn" type="button" disabled={apply.isPending} onClick={() => setConfirming(null)}>Cancel</button>
+                </> : <button className="btn" type="button" disabled={disabled || apply.isPending || v.active_count === v.period_count}
+                  aria-label={`Apply version ${v.id}`} onClick={() => { apply.reset(); setConfirming(v.id); }}>Apply</button>}
+              </td>
+            </tr>;
+          })}</tbody>
+        </table>
+      </div>}
+    {confirming !== null && <p role="status">Applying Version {confirming} replaces the figures currently shown for its companies and months. Other versions are kept.</p>}
+    {apply.isError && <p role="alert">{(apply.error as Error).message}</p>}
+  </section>;
 }

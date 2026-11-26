@@ -1353,3 +1353,10 @@ td strong,
 .pl-import-companies .pl-import-actions { text-align: right; white-space: nowrap; }
 .pl-import-companies .pl-import-actions .btn + .btn { margin-left: 8px; }
 .pl-import-empty { color: var(--text-muted); }
+.pl-import-versions { margin-top: 20px; }
+.pl-import-versions table { min-width: 0; }
+.pl-import-versions td { vertical-align: top; }
+.pl-import-versions .pl-import-actions { text-align: right; white-space: nowrap; }
+.pl-import-versions .pl-import-actions .btn + .btn { margin-left: 8px; }
+.pl-version-tag { display: inline-block; margin-left: 8px; padding: 1px 8px; border-radius: 999px; font-size: 11px; background: var(--lf-primary); color: #fff; }
+.pl-version-active td:first-child { box-shadow: inset 3px 0 0 var(--lf-primary); }

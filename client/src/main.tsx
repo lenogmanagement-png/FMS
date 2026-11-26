@@ -83,10 +83,11 @@ import { GroupedAccountsTable } from "./GroupedAccountsTable";
 import { AccountImportDialog } from "./AccountImportDialog";
 import { ProfitLossImportDialog } from "./ProfitLossImportDialog";
 import { AccountResetDialog } from "./AccountResetDialog";
-import { CompanyFiscalYearDialog } from "./CompanyFiscalYearDialog";
-import { formatCompanyYearEnd } from "./company-year-end";
+import { companyYearEndYear, formatCompanyYearEnd } from "./company-year-end";
 import { ProfitLossCategories, BalanceSheetCategories } from "./ProfitLossCategories";
 import type { ProfitLossView } from "./profit-loss-view";
+
+const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
 // Pseudo-company for the Profit and Loss "Consolidated" tab (never a real company id).
 const CONSOLIDATED_TAB = { id: 0, name: "Consolidated (all companies)", short_name: "Consolidated" };
@@ -341,7 +342,6 @@ function App() {
     [profitLossImportOpen, setProfitLossImportOpen] = useState(false),
     [accountResetTarget, setAccountResetTarget] = useState<{ id: string; name: string } | null>(null),
     [companyStatusBusy, setCompanyStatusBusy] = useState<number | null>(null),
-    [fiscalYearCompany, setFiscalYearCompany] = useState<any>(null),
     [selectedMasterTab, setMasterTab] = useState("customers"),
     [accountCategoryFilter, setAccountCategoryFilter] = useState("all"),
     [report, setReport] = useState("Profit & Loss Statement");
@@ -1278,7 +1278,7 @@ function App() {
                   { key: "name", label: "Registered company name" },
                   { key: "short_name", label: "Short name" },
                   { key: "ssm", label: "Registration number", render: (c: any) => c.ssm || "—" },
-                  { key: "year_end", label: "Financial year end", render: (c: any) => formatCompanyYearEnd(c.year_end) },
+                  { key: "year_end", label: "Financial year end", render: (c: any) => formatCompanyYearEnd(c.year_end, undefined, c.year_end_year) },
                   { key: "active", label: "Status", render: (c: any) => c.active ? "Enabled" : "Disabled" },
                   { key: "actions", label: "Actions", render: (c: any) =>
                     ["director", "admin"].includes(me.data.user.role) ? <div className="account-row-actions">
@@ -1286,7 +1286,6 @@ function App() {
                       <button className="btn" disabled={companyStatusBusy !== null} onClick={() => toggleCompanyStatus(c)}>
                         {companyStatusBusy === c.id ? "Saving…" : c.active ? "Disable" : "Enable"}
                       </button>
-                      <button className="btn" disabled={companyStatusBusy !== null} onClick={() => setFiscalYearCompany(c)}>Fiscal Year</button>
                     </div> : <span>Read only</span> },
                 ]} />}
             </section>
@@ -2902,7 +2901,7 @@ function App() {
                         label: "SSM",
                         render: (r) => r.ssm || "Unverified",
                       },
-                      { key: "year_end", label: "Year end" },
+                      { key: "year_end", label: "Year end", render: (r) => formatCompanyYearEnd(r.year_end, undefined, r.year_end_year) },
                       {
                         key: "action",
                         label: "",
@@ -3411,11 +3410,6 @@ function App() {
           </div>
         </div>
       )}
-      {fiscalYearCompany && <CompanyFiscalYearDialog company={fiscalYearCompany}
-        onClose={() => setFiscalYearCompany(null)}
-        onSaved={() => {
-          refresh(); setFiscalYearCompany(null); notify("Financial year end updated.");
-        }} />}
       {accountResetTarget && <AccountResetDialog
         companyId={accountResetTarget.id} companyName={accountResetTarget.name}
         onClose={() => setAccountResetTarget(null)}
@@ -3972,7 +3966,12 @@ function Modal({
       } else if (kind === "company-edit") {
         url = "/api/companies/" + r.id;
         method = "PATCH";
-        body = { ...v, active: v.active === "true" };
+        // Month and year only: the year end is the last day of the chosen month.
+        const month = Number(v.year_end_month), endYear = Number(v.year_end_year);
+        const day = new Date(Date.UTC(endYear, month, 0)).getUTCDate();
+        const { year_end_month: _m, ...rest } = v;
+        body = { ...rest, active: v.active === "true",
+          year_end: `${String(day).padStart(2, "0")}/${String(month).padStart(2, "0")}`, year_end_year: endYear };
       } else if (kind === "account-edit") {
         url = "/api/accounts/" + r.id;
         method = "PATCH";
@@ -4449,11 +4448,17 @@ function Modal({
                         r.contact,
                         false,
                       )}
-                      {input(
-                        "year_end",
-                        "Financial year end (DD/MM)",
-                        "text",
-                        r.year_end,
+                      {select(
+                        "year_end_month",
+                        "Financial year end month",
+                        MONTH_NAMES.map((label, i) => ({ value: String(i + 1), label })),
+                        /^\d{2}\/\d{2}$/.test(r.year_end ?? "") ? String(Number(r.year_end.slice(3))) : "12",
+                      )}
+                      {select(
+                        "year_end_year",
+                        "Financial year end year",
+                        Array.from({ length: 101 }, (_, i) => String(2000 + i)),
+                        String(companyYearEndYear(r.year_end, r.year_end_year)),
                       )}
                       {select(
                         "active",

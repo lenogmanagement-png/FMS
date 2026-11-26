@@ -261,18 +261,6 @@ app.patch("/api/companies/:id/status", async (req: any, res) => {
   });
   res.json(company);
 });
-app.patch("/api/companies/:id/fiscal-year", async (req: any, res) => {
-  if (!management(req.user)) throw fail("Management permission required", 403);
-  const [cid] = await access({ ...req, query: { company: req.params.id } }, false, true);
-  const { year_end } = z.object({ year_end: financialYearEndSchema }).parse(req.body);
-  const company = await transaction(async db => {
-    const row = (await db.query("UPDATE companies SET year_end=$1 WHERE id=$2 RETURNING *", [year_end, cid])).rows[0];
-    await db.query("INSERT INTO audit_logs(company_id,user_id,action,entity,entity_id) VALUES($1,$2,'Update financial year end','company',$3)",
-      [cid, req.user.id, String(cid)]);
-    return row;
-  });
-  res.json(company);
-});
 app.patch("/api/companies/:id", async (req: any, res) => {
   if (!management(req.user)) throw fail("Management permission required", 403);
   const [cid] = await access({ ...req, query: { company: req.params.id } }, false, true);
@@ -288,11 +276,12 @@ app.patch("/api/companies/:id", async (req: any, res) => {
       address: z.string(),
       contact: z.string(),
       year_end: financialYearEndSchema,
+      year_end_year: z.number().int().min(2000).max(2100).nullable().optional(),
       active: z.boolean().optional(),
     })
     .parse(req.body);
   await query(
-    "UPDATE companies SET name=$1,short_name=$2,code=$3,ssm=$4,tin=$5,sst_number=$6,sst_status=$7,address=$8,contact=$9,year_end=$10,active=COALESCE($11,active) WHERE id=$12",
+    "UPDATE companies SET name=$1,short_name=$2,code=$3,ssm=$4,tin=$5,sst_number=$6,sst_status=$7,address=$8,contact=$9,year_end=$10,active=COALESCE($11,active),year_end_year=CASE WHEN $13 THEN $14::int ELSE year_end_year END WHERE id=$12",
     [
       d.name,
       d.short_name,
@@ -306,6 +295,8 @@ app.patch("/api/companies/:id", async (req: any, res) => {
       d.year_end,
       d.active ?? null,
       cid,
+      d.year_end_year !== undefined,
+      d.year_end_year ?? null,
     ],
   );
   await audit(req, cid, "Update", "company", cid);

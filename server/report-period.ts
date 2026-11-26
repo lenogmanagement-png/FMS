@@ -13,7 +13,7 @@ const monthLabel = (date: Date) => `${["Jan", "Feb", "Mar", "Apr", "May", "Jun",
 const dateLabel = (date: Date) => date.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 
 // Fiscal mode deliberately ignores the selected calendar year.
-export function reportPeriod(year: number, yearEnd?: string, now = new Date()) {
+export function reportPeriod(year: number, yearEnd?: string, now = new Date(), endYear?: number | null) {
   let boundaries: Date[];
   let reportingYear = year;
   if (yearEnd !== undefined) {
@@ -25,6 +25,8 @@ export function reportPeriod(year: number, yearEnd?: string, now = new Date()) {
     const today = new Date(Date.UTC(part("year"), part("month") - 1, part("day")));
     reportingYear = part("year");
     if (today > dateAt(reportingYear, month - 1, day)) reportingYear++;
+    // A saved year-end year pins the fiscal year instead of rolling forward with today.
+    if (endYear) reportingYear = endYear;
     const end = dateAt(reportingYear, month - 1, day);
     const monthEnd = end.getUTCDate() === lastDay(reportingYear, month - 1);
     boundaries = Array.from({ length: 13 }, (_, index) => {

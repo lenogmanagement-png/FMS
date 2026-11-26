@@ -66,12 +66,14 @@ export function buildMonthlyProfitLoss(accounts: ReportAccount[], amounts: Amoun
 
 export async function loadMonthlyProfitLoss(db: PoolClient, companyId: number, year: number, options: { fiscalYear?: boolean; now?: Date; range?: { from: { year: number; month: number }; to: { year: number; month: number } } } = {}) {
     let yearEnd: string | undefined;
+    let endYear: number | null = null;
     if (options.fiscalYear && !options.range) {
-      const company = (await db.query("SELECT year_end FROM companies WHERE id=$1", [companyId])).rows[0];
+      const company = (await db.query("SELECT year_end,year_end_year FROM companies WHERE id=$1", [companyId])).rows[0];
       if (!company?.year_end) throw new Error("Set the company's financial year end in Workspace → Companies first.");
       yearEnd = company.year_end;
+      endYear = company.year_end_year;
     }
-    const period = options.range ? customPeriod(options.range.from, options.range.to) : reportPeriod(year, yearEnd, options.now);
+    const period = options.range ? customPeriod(options.range.from, options.range.to) : reportPeriod(year, yearEnd, options.now, endYear);
     const accounts = (await db.query("SELECT code,parent_code,category_id FROM shared_accounts WHERE category_id IN (7,8,9,10,11,12)")).rows;
     const amounts = (await db.query(
       `SELECT a.code,p.month,
@@ -127,7 +129,7 @@ type LoadOptions = Parameters<typeof loadMonthlyProfitLoss>[3];
 // Consolidated = straight sum of each company's report (no intercompany eliminations).
 export async function loadConsolidatedProfitLoss(db: PoolClient, companyIds: number[], year: number, options: LoadOptions = {}) {
   if (options?.fiscalYear && !options.range) {
-    const ends = (await db.query("SELECT DISTINCT year_end FROM companies WHERE id=ANY($1)", [companyIds])).rows.map(r => r.year_end);
+    const ends = (await db.query("SELECT DISTINCT year_end,year_end_year FROM companies WHERE id=ANY($1)", [companyIds])).rows.map(r => r.year_end);
     if (ends.some(e => !e)) throw new RangeError("Set every company's financial year end in Workspace → Companies to view a consolidated fiscal year.");
     if (ends.length > 1) throw new RangeError("The companies have different financial year ends, so a consolidated fiscal year can't be shown. Untick Fiscal Year or use Custom.");
   }

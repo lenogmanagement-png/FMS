@@ -48,7 +48,7 @@ test("created companies appear immediately in the table and both report tablists
     for (const report of ["Profit and Loss", "Balance Sheet"]) {
       await page.locator("nav").getByRole("button", { name: report, exact: true }).click();
       const tabs = page.getByRole("tablist", { name: `${report} companies` });
-      await expect(tabs.getByRole("tab")).toHaveCount(existing.length + 1);
+      await expect(tabs.getByRole("tab")).toHaveCount(existing.length + 1 + (report === "Profit and Loss" ? 1 : 0));
       const tab = tabs.getByRole("tab", { name: code, exact: true });
       await tab.click();
       await expect(tab).toHaveAttribute("aria-selected", "true");

@@ -19,7 +19,7 @@ test("Fiscal Year disables the calendar dropdown and follows each company's year
     await page.getByRole("tab", { name: company.short_name || company.name, exact: true }).click();
     await expect(fiscal).toBeChecked();
     await expect(year).toBeDisabled();
-    const expected = reportPeriod(0, company.year_end);
+    const expected = reportPeriod(0, company.year_end, undefined, company.year_end_year);
     const data = await (await page.request.get(`/api/profit-loss/monthly?company=${company.id}&fiscalYear=true&year=invalid`)).json();
     expect(data.period.start).toBe(expected.start);
     expect(data.period.end).toBe(expected.end);

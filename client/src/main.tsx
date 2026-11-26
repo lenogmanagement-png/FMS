@@ -84,7 +84,7 @@ import { AccountImportDialog } from "./AccountImportDialog";
 import { ProfitLossImportDialog } from "./ProfitLossImportDialog";
 import { AccountResetDialog } from "./AccountResetDialog";
 import { companyYearEndYear, formatCompanyYearEnd } from "./company-year-end";
-import { ProfitLossCategories, BalanceSheetCategories } from "./ProfitLossCategories";
+import { ProfitLossCategories, BalanceSheetCategories, BudgetCategories } from "./ProfitLossCategories";
 import type { ProfitLossView } from "./profit-loss-view";
 
 const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -1357,7 +1357,8 @@ function App() {
             <section className="panel" aria-label="Budget workspace">
               {companiesQ.isPending ? <p role="status">Loading companies…</p> :
                 companiesQ.isError ? <p role="alert">Unable to load company tabs.</p> :
-                <CompanyReportTabs companies={companies} selected={company} onSelect={setCompany} report="Budget" />}
+                <CompanyReportTabs companies={companies} selected={company} onSelect={setCompany} report="Budget"
+                  renderContent={selectedCompany => <BudgetCategories key={selectedCompany.id} companyId={selectedCompany.id} year={year} onYearChange={setYear} />} />}
               <button className="btn" onClick={() => go("finance")}>Back to Finance</button>
             </section>
           )}

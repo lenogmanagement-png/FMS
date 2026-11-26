@@ -88,11 +88,49 @@ export function ProfitLossCategories({ companyId, accountsCompanyId, year, onYea
   </>;
 }
 
+// Budget lists the same Chart of Accounts structure as Profit and Loss (categories,
+// parent/child hierarchy, breakdown level). Budget amounts are not stored yet, so cells show "—".
+export function BudgetCategories({ companyId, year, onYearChange }: { companyId: number; year: number; onYearChange: (year: number) => void }) {
+  const [allExpanded, setAllExpanded] = useState(true);
+  const [parentExpansion, setParentExpansion] = useState<{ expanded: boolean; level?: number; revision: number }>();
+  const [level, setLevel] = useState("");
+  const chart = useQuery({ queryKey: ["accounts", String(companyId)], queryFn: () => load(`/api/accounts?company=${companyId}`) });
+  const maxLevel = 2 + Math.max(0, ...PL_CATEGORY_IDS.flatMap(id =>
+    accountHierarchy((chart.data ?? []).filter((a: any) => a.category_id === id), "").map(r => r.depth)));
+  const levelLabel = (n: number) => n === 1 ? "Level 1 · Account categories" : n === 2 ? "Level 2 · Parent accounts"
+    : n === maxLevel ? `Level ${n} · All accounts` : `Level ${n} · Sub-accounts`;
+  return <>
+    <div className="profit-loss-controls">
+      <label className="field profit-loss-year"><span>Financial year</span>
+        <select aria-label="Financial year" value={year} onChange={event => onYearChange(Number(event.target.value))}>
+          {Array.from({ length: 101 }, (_, index) => 2000 + index).map(value => <option key={value} value={value}>{value}</option>)}
+        </select>
+      </label>
+      <label className="field profit-loss-year"><span>Breakdown level</span>
+        <select aria-label="Breakdown level" value={level} disabled={!chart.data} onChange={event => {
+          const value = event.target.value; setLevel(value);
+          if (value) setParentExpansion(previous => ({ expanded: Number(value) >= maxLevel, level: Number(value), revision: (previous?.revision ?? 0) + 1 }));
+        }}>
+          <option value="">Choose level…</option>
+          {Array.from({ length: maxLevel }, (_, i) => i + 1).map(n => <option key={n} value={n}>{levelLabel(n)}</option>)}
+        </select>
+      </label>
+      <button className="btn" type="button" onClick={() => { setLevel("");
+        setParentExpansion(previous => ({ expanded: !allExpanded, revision: (previous?.revision ?? 0) + 1 })); }}>
+        {allExpanded ? "Collapse all" : "Expand all"}
+      </button>
+    </div>
+    <ReportAccountCategories companyId={companyId} report="Budget" names={categoryNames} monthlyYear={year} figures={false}
+      parentExpansion={parentExpansion} onExpansionChange={setAllExpanded} />
+  </>;
+}
+
 export function BalanceSheetCategories({ companyId }: { companyId: number }) {
   return <ReportAccountCategories companyId={companyId} report="Balance Sheet" names={balanceSheetNames} />;
 }
 
-function ReportAccountCategories({ companyId, accountsCompanyId, report, names, monthlyYear, fiscalYear = false, view, includeZero = true, parentExpansion, onExpansionChange }: {
+function ReportAccountCategories({ companyId, accountsCompanyId, report, names, monthlyYear, fiscalYear = false, view, includeZero = true, parentExpansion, onExpansionChange, figures = true }: {
+  figures?: boolean;
   view?: ProfitLossView;
   companyId: number | "all"; accountsCompanyId?: number; report: string; names: string[]; monthlyYear?: number; includeZero?: boolean;
   parentExpansion?: { expanded: boolean; revision: number }; onExpansionChange?: (expanded: boolean) => void;
@@ -102,7 +140,7 @@ function ReportAccountCategories({ companyId, accountsCompanyId, report, names, 
     queryKey: ["profit-loss-monthly", String(companyId), view?.mode === "custom" ? `${monthParam(view.from)}..${monthParam(view.to)}` : fiscalYear ? "fiscal" : monthlyYear],
     queryFn: () => load(`/api/profit-loss/monthly?company=${companyId}&${view?.mode === "custom" ? `from=${monthParam(view.from)}&to=${monthParam(view.to)}`
       : fiscalYear ? "fiscalYear=true" : `year=${monthlyYear}`}`),
-    enabled: monthlyYear !== undefined,
+    enabled: monthlyYear !== undefined && figures,
   });
   const accounts = useQuery({
     // The chart of accounts is shared, so consolidated uses one company's account list.
@@ -113,9 +151,9 @@ function ReportAccountCategories({ companyId, accountsCompanyId, report, names, 
     queryKey: ["account-categories"],
     queryFn: () => load("/api/account-categories"),
   });
-  if (accounts.isPending || categories.isPending || (monthlyYear !== undefined && monthly.isPending)) return <p role="status">Loading account categories…</p>;
-  if (accounts.isError || categories.isError || (monthlyYear !== undefined && monthly.isError)) return <p role="alert">{monthly.isError ? (monthly.error as Error).message : "Unable to load accounts or financial figures."} <button className="btn"
-    onClick={() => { accounts.refetch(); categories.refetch(); if (monthlyYear !== undefined) monthly.refetch(); }}>Retry</button></p>;
+  if (accounts.isPending || categories.isPending || (monthlyYear !== undefined && figures && monthly.isPending)) return <p role="status">Loading account categories…</p>;
+  if (accounts.isError || categories.isError || (monthlyYear !== undefined && figures && monthly.isError)) return <p role="alert">{monthly.isError ? (monthly.error as Error).message : "Unable to load accounts or financial figures."} <button className="btn"
+    onClick={() => { accounts.refetch(); categories.refetch(); if (monthlyYear !== undefined && figures) monthly.refetch(); }}>Retry</button></p>;
   const ordered = names.map(name => categories.data.find((c: { name: string }) => c.name === name));
   if (ordered.some(c => !c)) return <p role="alert">A required {report} category is missing from Chart of Accounts.</p>;
   const columns = monthly.data ? columnsForView(monthly.data, view?.mode ?? "monthly") : undefined;
@@ -132,7 +170,8 @@ function ReportAccountCategories({ companyId, accountsCompanyId, report, names, 
         .map((m: { versionId: number; versionName: string }) => [m.versionId, m.versionName])).entries()]
         .sort((a, b) => a[0] - b[0]).map(([, name]) => name).join(", ")}</strong>
     </p>}
-    {report !== "Profit and Loss" && <p>Accounts from Chart of Accounts, grouped by your {report} categories. Financial amounts are not configured yet.</p>}
+    {report === "Budget" ? <p>Accounts from Chart of Accounts, grouped by your Profit and Loss categories. Budget amounts are not set up yet.</p>
+      : report !== "Profit and Loss" && <p>Accounts from Chart of Accounts, grouped by your {report} categories. Financial amounts are not configured yet.</p>}
     <GroupedAccountsTable accounts={accounts.data} categories={displayed} filter="all" search=""
       canEdit={false} onAdd={() => {}} onEdit={() => {}} includeUncategorized={false}
       showParentSubtotals={report === "Profit and Loss"}
@@ -150,6 +189,8 @@ function ReportAccountCategories({ companyId, accountsCompanyId, report, names, 
           a.code === "602-3000" && a.parent_code === "602-0000" && a.category_id === 9)
           ? { "602-3000": "Total Administrative Fulfillment" } : {}),
       } : {}}
-      tableLabel={`${report} account categories`} monthlyYear={monthlyYear} monthlyValues={columns} showAccountDescription={report !== "Profit and Loss"} />
+      tableLabel={`${report} account categories`} monthlyYear={monthlyYear} monthlyValues={columns}
+      columnLabels={figures ? undefined : [...["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"].map(m => `${m} ${monthlyYear}`), "Total"]}
+      showAccountDescription={!["Profit and Loss", "Budget"].includes(report)} showChildArrow={false} />
   </>;
 }

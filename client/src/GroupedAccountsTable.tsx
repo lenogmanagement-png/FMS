@@ -6,7 +6,9 @@ import { hasNonZeroMonths, nonZeroReportRows } from "./report-row-visibility";
 type Category = { id: number; name: string };
 type Account = { id: number; code: string; name: string; type: string; active: boolean; category_id: number | null; parent_code?: string | null; company_id?: number };
 
-export function GroupedAccountsTable({ accounts, categories, filter, search, canEdit, onAdd, onEdit, includeUncategorized = true, tableLabel = "Chart of accounts by category", monthlyYear, showAccountDescription = true, monthlyValues, accountSubtotalLabels = {}, showParentSubtotals = false, includeZero = true, parentExpansion, onExpansionChange }: {
+export function GroupedAccountsTable({ accounts, categories, filter, search, canEdit, onAdd, onEdit, includeUncategorized = true, tableLabel = "Chart of accounts by category", monthlyYear, showAccountDescription = true, monthlyValues, accountSubtotalLabels = {}, showParentSubtotals = false, includeZero = true, parentExpansion, onExpansionChange, columnLabels, showChildArrow = true }: {
+  columnLabels?: string[];
+  showChildArrow?: boolean;
   accounts: Account[];
   categories: Category[];
   filter: string;
@@ -28,11 +30,11 @@ export function GroupedAccountsTable({ accounts, categories, filter, search, can
   onExpansionChange?: (expanded: boolean) => void;
 }) {
   // Column headings come from the server (or the selected view); default to calendar months.
-  const months = monthlyYear === undefined ? [] : monthlyValues?.monthLabels ??
+  const months = monthlyYear === undefined ? [] : columnLabels ?? monthlyValues?.monthLabels ??
     ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"].map(m => `${m} ${monthlyYear}`);
   const formatAmount = (value: string) => Number(value).toLocaleString("en-MY", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const monthlyCells = (values?: string[]) => months.map((month, index) => <td key={index} className={`account-month-cell${month === "Total" ? " account-total-cell" : ""}`}
-    title={values ? "MYR · Posted ledger · Parent accounts include child balances" : "Financial amount not configured"}>
+    title={values ? "MYR · Posted ledger · Parent accounts include child balances" : "Amount not set up yet"}>
     {values ? formatAmount(values[index]) : "—"}</td>);
   const [collapsed, setCollapsed] = useState<Set<number | null>>(() => new Set());
   const [collapsedParents, setCollapsedParents] = useState<Set<number>>(() => new Set());
@@ -136,7 +138,7 @@ export function GroupedAccountsTable({ accounts, categories, filter, search, can
                 onClick={() => toggleParent(account.id)}>
                 {collapsedParents.has(account.id) ? <ChevronRight size={16} aria-hidden="true" /> : <ChevronDown size={16} aria-hidden="true" />}
                 <span>{account.name}</span>
-              </button> : <span>{depth > 0 && !months.length && <span aria-hidden="true">↳ </span>}{account.name}</span>}
+              </button> : <span>{depth > 0 && showChildArrow && !months.length && <span aria-hidden="true">↳ </span>}{account.name}</span>}
               {showAccountDescription && <small className="account-parent-label">
                 {account.parent_code ? `Child of ${account.parent_code}` : hasChildren ? "Parent account" : "Top-level account"}
               </small>}

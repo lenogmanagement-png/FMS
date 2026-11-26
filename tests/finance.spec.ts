@@ -19,7 +19,16 @@ test(`${name} is accessible from Finance and the sidebar`, async ({ page }) => {
     const labels = await page.locator("nav button").allTextContents();
     expect(labels.indexOf("Budget")).toBe(labels.indexOf("Balance Sheet") + 1);
     await expect(page.getByRole("tablist", { name: "Budget companies" })).toBeVisible();
-    await expect(page.getByRole("tabpanel")).toContainText("Budget reporting is not configured yet");
+    const table = page.getByRole("table", { name: "Budget account categories" });
+    for (const category of ["Sales", "Sales Adjustment", "Cost of Goods Sold", "Other Income", "Expenses", "Tax"])
+      await expect(table.locator(`tbody[aria-label="${category}"]`)).toHaveCount(1);
+    await expect(table.locator("thead th").last()).toHaveText("Total");
+    await expect(table.locator("[data-account-code]").first()).toBeVisible();
+    await page.getByLabel("Breakdown level").selectOption("1");
+    await expect(table.locator("[data-account-code]")).toHaveCount(0);
+    await page.getByLabel("Breakdown level").selectOption("2");
+    await expect(table.locator("[data-account-code][data-depth='0']").first()).toBeVisible();
+    await expect(table.locator("[data-account-code]:not([data-depth='0'])")).toHaveCount(0);
     await page.screenshot({ path: "test-results/finance-budget.png" });
   }
   await page.getByRole("button", { name: "Back to Finance", exact: true }).click();

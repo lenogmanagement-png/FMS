@@ -1421,6 +1421,6 @@ td strong,
 .pl-version-rename { display: grid; gap: 6px; min-width: 200px; }
 .pl-version-rename > div { display: flex; gap: 6px; }
 .pl-version-rename input { padding: 7px 9px; font-size: 12px; }
-/* Profit and Loss, light mode: all table text in black. */
-:root:not(.dark) .grouped-accounts[aria-label="Profit and Loss account categories"] :is(th, td),
-:root:not(.dark) .grouped-accounts[aria-label="Profit and Loss account categories"] :is(th, td) * { color: #000; }
+/* Profit and Loss and Balance Sheet, light mode: all table text in black. */
+:root:not(.dark) .grouped-accounts:is([aria-label="Profit and Loss account categories"], [aria-label="Balance Sheet account categories"]) :is(th, td),
+:root:not(.dark) .grouped-accounts:is([aria-label="Profit and Loss account categories"], [aria-label="Balance Sheet account categories"]) :is(th, td) * { color: #000; }

@@ -24,6 +24,7 @@ import { accountImports } from "./account-imports";
 import { accountReset } from "./account-reset";
 import { requireChartManager, lockSharedChart, syncSharedAccounts, validateSharedParent } from "./shared-accounts";
 import { profitLossMonthly } from "./profit-loss-monthly";
+import { balanceSheetMonthly } from "./balance-sheet-monthly";
 import { profitLossImports } from "./profit-loss-imports";
 import { financialYearEndSchema } from "./fiscal-year";
 const uploadRoot = process.env.UPLOAD_DIR ?? path.resolve("uploads");
@@ -1453,12 +1454,14 @@ app.get("/api/documents/:id/pdf", async (req: any, res) => {
 app.use("/api", operations({ access, writer, management, audit, fail }));
 app.use("/api", accountImports({ access, writer, fail, upload, uploadGuard }));
 app.use("/api", accountReset({ access, writer, fail }));
-app.use("/api", profitLossMonthly({
+const reportDeps = {
   access, fail,
   accessibleCompanies: async (req: any) => (await query(
     "SELECT c.id FROM companies c JOIN user_company_access a ON a.company_id=c.id WHERE a.user_id=$1 AND c.active AND (c.is_demo=false OR $2) ORDER BY c.id",
     [req.user.id, demo])).map((c: any) => c.id as number),
-}));
+};
+app.use("/api", profitLossMonthly(reportDeps));
+app.use("/api", balanceSheetMonthly(reportDeps));
 app.use("/api", profitLossImports({ access, writer, fail, upload, uploadGuard }));
 app.use("/api", imports({ access, writer, audit, fail, upload, uploadGuard }));
 app.use("/api", (_req, res) =>

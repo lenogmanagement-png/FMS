@@ -12,6 +12,23 @@ type Company = { id: number; name: string; short_name: string };
 type Preview = { id: string; entries: Entry[]; companies: Company[] };
 type Assignment = { companyId: number | null; mtd: string };
 
+export type ImportKind = "profit_loss" | "balance_sheet" | "budget";
+// Each report has its own import routes, versions and report query; the workflow is identical.
+export const IMPORT_KINDS: Record<ImportKind, {
+  api: string; report: string; versionsKey: string; reportKey: string; source: string; fileLabel: string;
+  mtdLabel: string; checkLabel: string; intro: string; categoryHint: string;
+}> = {
+  profit_loss: { api: "profit-loss-imports", report: "Profit and Loss", versionsKey: "profit-loss-import-versions", reportKey: "profit-loss-monthly",
+    source: "AutoCount Profit and Loss Statement", fileLabel: "AutoCount file (.xlsx)", mtdLabel: "M-T-D month", checkLabel: "AutoCount totals check",
+    intro: "Upload the AutoCount Profit and Loss export for each company you want to update, preview, then confirm.", categoryHint: "Profit and Loss" },
+  balance_sheet: { api: "balance-sheet-imports", report: "Balance Sheet", versionsKey: "balance-sheet-import-versions", reportKey: "balance-sheet-monthly",
+    source: "AutoCount Balance Sheet Statement", fileLabel: "AutoCount file (.xlsx)", mtdLabel: "Balance as at", checkLabel: "AutoCount totals check",
+    intro: "Upload the AutoCount Balance Sheet export for each company you want to update, choose the month-end the balances are as at, preview, then confirm.", categoryHint: "Balance Sheet" },
+  budget: { api: "budget-imports", report: "Budget", versionsKey: "budget-import-versions", reportKey: "budget-monthly",
+    source: "Budget file with one column per month", fileLabel: "Budget file (.xlsx)", mtdLabel: "M-T-D month", checkLabel: "Totals check",
+    intro: "Upload the budget file for each company you want to update, preview, then confirm.", categoryHint: "Profit and Loss" },
+};
+
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const monthValue = (p: { year: number; month: number }) => `${p.year}-${String(p.month).padStart(2, "0")}`;
 const monthLabel = (value: string) => { const [y, m] = value.split("-").map(Number); return `${MONTHS[m - 1]} ${y}`; };
@@ -21,13 +38,15 @@ function currentMonth() {
   return parts.slice(0, 7);
 }
 
-export function ProfitLossImportDialog({ scopeCompanyId, companies, onClose, onImported, onApplied }: {
+export function ProfitLossImportDialog({ kind = "profit_loss", scopeCompanyId, companies, onClose, onImported, onApplied }: {
+  kind?: ImportKind;
   scopeCompanyId: number;
   companies: Company[];
   onClose: () => void;
   onImported: (result: { versionId: number; name: string | null; edited: boolean; companies: number; months: number }) => void;
   onApplied: (versionId: number) => void;
 }) {
+  const cfg = IMPORT_KINDS[kind];
   const [files, setFiles] = useState<Record<number, File>>({});
   const [preview, setPreview] = useState<Preview | null>(null);
   const [assignments, setAssignments] = useState<Record<string, Assignment>>({});
@@ -45,7 +64,7 @@ export function ProfitLossImportDialog({ scopeCompanyId, companies, onClose, onI
     const controller = new AbortController();
     const timer = window.setTimeout(() => controller.abort(), 60000);
     try {
-      const response = await fetch(`/api/profit-loss-imports${path}?company=${scopeCompanyId}`, {
+      const response = await fetch(`/api/${cfg.api}${path}?company=${scopeCompanyId}`, {
         method, signal: controller.signal,
         ...(body instanceof FormData ? { body } : body ? { body: JSON.stringify(body), headers: { "Content-Type": "application/json" } } : {}),
       });
@@ -101,10 +120,10 @@ export function ProfitLossImportDialog({ scopeCompanyId, companies, onClose, onI
   return <div className="modal-backdrop">
     <section className="modal wide account-import-dialog" role="dialog" aria-modal="true" aria-labelledby="pl-import-title">
       <div className="modal-heading"><div>
-        <h2 id="pl-import-title">Import Profit and Loss</h2>
-        <p><strong>AutoCount Profit and Loss Statement · One or more companies per upload</strong></p>
+        <h2 id="pl-import-title">Import {cfg.report}</h2>
+        <p><strong>{cfg.source} · One or more companies per upload</strong></p>
       </div></div>
-      <div className="company-report-tabs pl-import-tabs" role="tablist" aria-label="Import Profit and Loss sections">
+      <div className="company-report-tabs pl-import-tabs" role="tablist" aria-label={`Import ${cfg.report} sections`}>
         {([["upload", "Upload"], ["versions", "Upload versions"]] as const).map(([id, label], index, all) =>
           <button key={id} type="button" role="tab" id={`pl-import-tab-${id}`} aria-controls={`pl-import-panel-${id}`}
             aria-selected={tab === id} tabIndex={tab === id ? 0 : -1} onClick={() => setTab(id)}
@@ -116,7 +135,7 @@ export function ProfitLossImportDialog({ scopeCompanyId, companies, onClose, onI
             }}>{label}</button>)}
       </div>
       {tab === "versions" && <div className="account-import-body" id="pl-import-panel-versions" role="tabpanel" aria-labelledby="pl-import-tab-versions">
-        <UploadVersions scopeCompanyId={scopeCompanyId} disabled={busy} onApplied={onApplied}
+        <UploadVersions kind={kind} scopeCompanyId={scopeCompanyId} disabled={busy} onApplied={onApplied}
           editDisabled={busy || !!preview} editingId={editing?.id ?? null}
           onEdit={v => { setFiles({}); setError(""); Object.values(inputs.current).forEach(el => { if (el) el.value = ""; });
             setEditing(v); setVersionName(v.name ?? ""); setTab("upload"); }} />
@@ -125,12 +144,14 @@ export function ProfitLossImportDialog({ scopeCompanyId, companies, onClose, onI
         {editing ? <div className="pl-import-editing" role="status">
           <p><strong>Editing {versionLabel(editing)}.</strong> Upload a file for each company you want to replace or add, preview, then save.
             Companies without a new file keep their current figures. {editing.active_count > 0
-              ? "This version is in use, so Profit and Loss updates as soon as you save."
+              ? `This version is in use, so ${cfg.report} updates as soon as you save.`
               : "This version is not in use; apply it from Upload versions to use its figures."}</p>
           <button className="btn" type="button" disabled={busy || !!preview} onClick={() => { setEditing(null); setFiles({}); setVersionName("");
             Object.values(inputs.current).forEach(el => { if (el) el.value = ""; }); }}>Stop editing</button>
-        </div> : <p>Upload the AutoCount Profit and Loss export for each company you want to update, preview, then confirm. All files are saved together as one import version.</p>}
-        <p>Each confirmed month replaces any earlier imported figures for that company and month. Parent accounts are recalculated from their child accounts, so totals are not double-counted. Nothing is saved until you confirm.</p>
+        </div> : <p>{cfg.intro} All files are saved together as one import version.</p>}
+        <p>Each confirmed month replaces any earlier imported figures for that company and month. {kind === "budget"
+          ? "Each row is saved as that account's own amount; parent accounts add up their child accounts."
+          : "Parent accounts are recalculated from their child accounts, so totals are not double-counted."} Nothing is saved until you confirm.</p>
         <label className="field pl-import-name">
           <span>Upload version name</span>
           <input type="text" value={versionName} maxLength={80} disabled={busy}
@@ -140,7 +161,7 @@ export function ProfitLossImportDialog({ scopeCompanyId, companies, onClose, onI
         </label>
         {!preview && <div className="account-import-preview pl-import-companies">
           <table aria-label="Companies to import">
-            <thead><tr><th>Company</th><th>AutoCount file (.xlsx)</th><th></th></tr></thead>
+            <thead><tr><th>Company</th><th>{cfg.fileLabel}</th><th></th></tr></thead>
             <tbody>{companies.map(c => <tr key={c.id}>
               <td>{c.name}</td>
               <td>
@@ -169,7 +190,7 @@ export function ProfitLossImportDialog({ scopeCompanyId, companies, onClose, onI
           <p>{entries.length} statement{entries.length === 1 ? "" : "s"} · {new Set(entries.map(e => assignments[e.key]?.companyId).filter(Boolean)).size} compan{new Set(entries.map(e => assignments[e.key]?.companyId).filter(Boolean)).size === 1 ? "y" : "ies"} · this preview expires in 30 minutes.</p>
           {invalid > 0 && <div className="pl-import-blocked" role="alert">
             <p><strong>Import blocked.</strong> {invalid} statement{invalid === 1 ? " has" : "s have"} errors, so nothing can be imported until every line is valid.
-              {invalidLines.some(x => missingFromChart(x.line)) && " Add the accounts below to Chart of Accounts (under a Profit and Loss category),"} then Reset and upload again.</p>
+              {invalidLines.some(x => missingFromChart(x.line)) && ` Add the accounts below to Chart of Accounts (under a ${cfg.categoryHint} category),`} then Reset and upload again.</p>
             {invalidLines.length > 0 && <div className="account-import-preview">
               <table aria-label="Invalid line items">
                 <thead><tr><th>Company</th><th>File</th><th>Row</th><th>Account code</th><th>Account name</th><th>Problem</th></tr></thead>
@@ -183,10 +204,10 @@ export function ProfitLossImportDialog({ scopeCompanyId, companies, onClose, onI
             </div>}
           </div>}
           {unassigned > 0 && <p role="alert">Select a company for every statement.</p>}
-          {duplicates.size > 0 && <p role="alert">The same company and month appears in more than one statement. Change the company or M-T-D month.</p>}
+          {duplicates.size > 0 && <p role="alert">The same company and month appears in more than one statement. Change the company or {cfg.mtdLabel}.</p>}
           <div className="account-import-preview pl-import-entries">
-            <table aria-label="Profit and Loss import statements">
-              <thead><tr>{["Company", "File", "Months", "M-T-D month", "Accounts", "AutoCount totals check", "Status", ""].map(h => <th key={h}>{h}</th>)}</tr></thead>
+            <table aria-label={`${cfg.report} import statements`}>
+              <thead><tr>{["Company", "File", "Months", cfg.mtdLabel, "Accounts", cfg.checkLabel, "Status", ""].map(h => <th key={h}>{h}</th>)}</tr></thead>
               <tbody>{entries.map(e => {
                 const a = assignments[e.key];
                 const hasMtd = e.columns.some(c => c.kind === "mtd");
@@ -196,7 +217,7 @@ export function ProfitLossImportDialog({ scopeCompanyId, companies, onClose, onI
                   <td>{companyName(a?.companyId ?? null) || "—"}</td>
                   <td>{e.filename}{e.sheet && <><br /><small>Sheet: {e.sheet}</small></>}</td>
                   <td>{periodsOf(e).filter(Boolean).sort().map(p => monthLabel(p!)).join(", ") || "—"}</td>
-                  <td>{hasMtd ? <input type="month" aria-label={`M-T-D month for ${e.filename}`} value={a?.mtd ?? ""}
+                  <td>{hasMtd ? <input type="month" aria-label={`${cfg.mtdLabel} for ${e.filename}`} value={a?.mtd ?? ""}
                     onChange={ev => setAssignments(s => ({ ...s, [e.key]: { ...s[e.key], mtd: ev.target.value } }))} /> : "—"}</td>
                   <td>{e.lines.length}</td>
                   <td>{e.checks.length === 0 ? "No totals in file" : mismatches ? `${mismatches} difference${mismatches === 1 ? "" : "s"}` : "Matches"}</td>
@@ -210,7 +231,7 @@ export function ProfitLossImportDialog({ scopeCompanyId, companies, onClose, onI
           {entries.filter(e => e.key === openEntry).map(e => {
             const columns = e.columns.filter(c => c.kind !== "ignored");
             const a = assignments[e.key];
-            const labels = columns.map(c => c.kind === "mtd" ? `M-T-D (${a?.mtd ? monthLabel(a.mtd) : "?"})` : c.label);
+            const labels = columns.map(c => c.kind === "mtd" ? `${kind === "balance_sheet" ? "As at" : "M-T-D"} (${a?.mtd ? monthLabel(a.mtd) : "?"})` : c.label);
             return <div key={e.key} className="pl-import-detail">
               <h3>{e.filename} → {companyName(a?.companyId ?? null) || "No company selected"}</h3>
               {e.errors.map(m => <p key={m} role="alert">{m}</p>)}
@@ -228,7 +249,7 @@ export function ProfitLossImportDialog({ scopeCompanyId, companies, onClose, onI
                 </table>
               </div>}
               <div className="account-import-preview">
-                <table aria-label="Profit and Loss import rows">
+                <table aria-label={`${cfg.report} import rows`}>
                   <thead><tr><th>Row</th><th>Account</th><th>Description</th>{labels.map(l => <th key={l} className="num">{l}</th>)}<th>Validation</th></tr></thead>
                   <tbody>{e.lines.map(l => <tr key={l.row} className={l.errors.length ? "import-invalid" : ""}>
                     <td>{l.row}</td><td>{l.code}</td>
@@ -273,46 +294,47 @@ const versionLabel = (v: { id: number; name: string | null }) => v.name || `Vers
 const dateTime = (value: string) => new Date(value).toLocaleString("en-GB", {
   day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Kuala_Lumpur" });
 
-function UploadVersions({ scopeCompanyId, disabled, onApplied, onEdit, editDisabled, editingId }: {
-  scopeCompanyId: number; disabled: boolean; onApplied: (id: number) => void;
+function UploadVersions({ kind, scopeCompanyId, disabled, onApplied, onEdit, editDisabled, editingId }: {
+  kind: ImportKind; scopeCompanyId: number; disabled: boolean; onApplied: (id: number) => void;
   onEdit: (version: Version) => void; editDisabled: boolean; editingId: number | null;
 }) {
+  const cfg = IMPORT_KINDS[kind];
   const queryClient = useQueryClient();
   const [confirming, setConfirming] = useState<number | null>(null);
   const [renaming, setRenaming] = useState<{ id: number; name: string } | null>(null);
   const versions = useQuery<Version[]>({
-    queryKey: ["profit-loss-import-versions"],
+    queryKey: [cfg.versionsKey],
     queryFn: async () => {
-      const r = await fetch(`/api/profit-loss-imports?company=${scopeCompanyId}`);
+      const r = await fetch(`/api/${cfg.api}?company=${scopeCompanyId}`);
       if (!r.ok) throw Error("Unable to load upload versions.");
       return r.json();
     },
   });
   const apply = useMutation({
     mutationFn: async (id: number) => {
-      const r = await fetch(`/api/profit-loss-imports/versions/${id}/apply?company=${scopeCompanyId}`, { method: "POST" });
+      const r = await fetch(`/api/${cfg.api}/versions/${id}/apply?company=${scopeCompanyId}`, { method: "POST" });
       const body = await r.json().catch(() => ({}));
       if (!r.ok) throw Error(body.error || "Unable to apply this version.");
       return id;
     },
     onSuccess: id => {
       setConfirming(null);
-      queryClient.invalidateQueries({ queryKey: ["profit-loss-import-versions"] });
-      queryClient.invalidateQueries({ queryKey: ["profit-loss-monthly"] });
+      queryClient.invalidateQueries({ queryKey: [cfg.versionsKey] });
+      queryClient.invalidateQueries({ queryKey: [cfg.reportKey] });
       onApplied(id);
     },
   });
   const rename = useMutation({
     mutationFn: async ({ id, name }: { id: number; name: string }) => {
-      const r = await fetch(`/api/profit-loss-imports/versions/${id}?company=${scopeCompanyId}`, {
+      const r = await fetch(`/api/${cfg.api}/versions/${id}?company=${scopeCompanyId}`, {
         method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: name.trim() }) });
       const body = await r.json().catch(() => ({}));
       if (!r.ok) throw Error(body.error || "Unable to rename this version.");
     },
     onSuccess: () => {
       setRenaming(null);
-      queryClient.invalidateQueries({ queryKey: ["profit-loss-import-versions"] });
-      queryClient.invalidateQueries({ queryKey: ["profit-loss-monthly"] });
+      queryClient.invalidateQueries({ queryKey: [cfg.versionsKey] });
+      queryClient.invalidateQueries({ queryKey: [cfg.reportKey] });
     },
   });
   const latest = versions.data?.[0]?.id;

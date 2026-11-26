@@ -19,7 +19,7 @@ export function customRangeError(view: ProfitLossView) {
   return "";
 }
 
-type Report = { accounts: Record<string, string[]>; monthLabels: string[]; period?: { mode: string; year: number }; [key: string]: any };
+type Report = { accounts: Record<string, (string | null)[]>; monthLabels: string[]; period?: { mode: string; year: number }; [key: string]: any };
 
 // Add money strings exactly by working in whole sen.
 const add = (values: string[]) => {
@@ -29,18 +29,23 @@ const add = (values: string[]) => {
   return `${negative ? "-" : ""}${abs / 100n}.${String(abs % 100n).padStart(2, "0")}`;
 };
 
-function regroup<T extends Report>(data: T, groups: { label: string; indexes: number[] }[]): T {
-  const combine = (values: string[]) => groups.map(g => add(g.indexes.map(i => values[i] ?? "0")));
+// pointInTime: balances, so a group shows its latest month with figures instead of a sum.
+function regroup<T extends Report>(data: T, groups: { label: string; indexes: number[] }[], pointInTime = false): T {
+  const combine = (values: (string | null)[]) => groups.map(g => pointInTime
+    ? [...g.indexes].reverse().map(i => values[i]).find(v => v != null) ?? null
+    : g.indexes.every(i => values[i] === null) ? null : add(g.indexes.map(i => values[i] ?? "0")));
   const result: any = { ...data, monthLabels: groups.map(g => g.label),
     accounts: Object.fromEntries(Object.entries(data.accounts).map(([code, values]) => [code, combine(values)])) };
   for (const key of Object.keys(data)) if (key.endsWith("Totals") && Array.isArray(data[key])) result[key] = combine(data[key]);
+  if (data.categoryTotals) result.categoryTotals = Object.fromEntries(Object.entries(data.categoryTotals as Record<string, (string | null)[]>)
+    .map(([id, values]) => [id, combine(values)]));
   return result;
 }
 
 const shortMonth = (label: string) => label.replace(/ \d{4}$/, "");
 
 // The server always returns one column per month; other views are sums of those columns.
-export function columnsForView<T extends Report>(data: T, mode: ProfitLossViewMode): T {
+export function columnsForView<T extends Report>(data: T, mode: ProfitLossViewMode, pointInTime = false): T {
   const labels = data.monthLabels;
   const all = labels.map((_, i) => i);
   const total = { label: "Total", indexes: all };
@@ -50,13 +55,15 @@ export function columnsForView<T extends Report>(data: T, mode: ProfitLossViewMo
       const first = labels[indexes[0]], last = labels[indexes[indexes.length - 1]];
       const sameYear = first.slice(-4) === last.slice(-4) && /^\w{3} \d{4}$/.test(first);
       return { label: `Q${q + 1} (${sameYear ? shortMonth(first) : first} – ${last})`, indexes };
-    }), total]);
+    }), ...(pointInTime ? [] : [total])], pointInTime);
   }
   if (mode === "yearly") {
     const fiscal = data.period?.mode === "fiscal";
-    return regroup(data, [{ label: fiscal ? `FY ${data.period!.year}` : `Year ${data.period?.year ?? labels[0].slice(-4)}`, indexes: all }]);
+    return regroup(data, [{ label: fiscal ? `FY ${data.period!.year}` : `Year ${data.period?.year ?? labels[0].slice(-4)}`, indexes: all }], pointInTime);
   }
   // Monthly and Custom: one column per month plus a Total at the right end.
+  // Balances have no meaningful sum across months, so Balance Sheet has no Total column.
+  if (pointInTime) return data;
   if (labels.length > 1) return regroup(data, [...all.map(i => ({ label: labels[i], indexes: [i] })), total]);
   return data;
 }

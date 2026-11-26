@@ -81,7 +81,7 @@ import "./brand-theme.css";
 import { CompanyReportTabs } from "./CompanyReportTabs";
 import { GroupedAccountsTable } from "./GroupedAccountsTable";
 import { AccountImportDialog } from "./AccountImportDialog";
-import { ProfitLossImportDialog } from "./ProfitLossImportDialog";
+import { IMPORT_KINDS, ProfitLossImportDialog, type ImportKind } from "./ProfitLossImportDialog";
 import { AccountResetDialog } from "./AccountResetDialog";
 import { companyYearEndYear, formatCompanyYearEnd } from "./company-year-end";
 import { ProfitLossCategories, BalanceSheetCategories, BudgetCategories } from "./ProfitLossCategories";
@@ -346,7 +346,7 @@ function App() {
         code ? "Unable to sign in. Please try again." : "";
     }),
     [accountImportTarget, setAccountImportTarget] = useState<{ id: string; name: string } | null>(null),
-    [profitLossImportOpen, setProfitLossImportOpen] = useState(false),
+    [importKind, setImportKind] = useState<ImportKind | null>(null),
     [accountResetTarget, setAccountResetTarget] = useState<{ id: string; name: string } | null>(null),
     [companyStatusBusy, setCompanyStatusBusy] = useState<number | null>(null),
     [selectedMasterTab, setMasterTab] = useState("customers"),
@@ -1330,7 +1330,7 @@ function App() {
           )}
           {page === "profit-loss" && me.data.user.role !== "auditor" && companies.length > 0 && (
             <div className="profit-loss-import-bar">
-              <button className="btn primary" type="button" onClick={() => setProfitLossImportOpen(true)}>
+              <button className="btn primary" type="button" onClick={() => setImportKind("profit_loss")}>
                 <Upload size={14} />Import Profit and Loss
               </button>
             </div>
@@ -1351,6 +1351,13 @@ function App() {
               <button className="btn" onClick={() => go("finance")}>Back to Finance</button>
             </section>
           )}
+          {page === "balance-sheet" && me.data.user.role !== "auditor" && companies.length > 0 && (
+            <div className="profit-loss-import-bar">
+              <button className="btn primary" type="button" onClick={() => setImportKind("balance_sheet")}>
+                <Upload size={14} />Import Balance Sheet
+              </button>
+            </div>
+          )}
           {page === "balance-sheet" && (
             <section className="panel" aria-label="Balance Sheet workspace">
               {companiesQ.isPending ? <p role="status">Loading companies…</p> :
@@ -1366,6 +1373,13 @@ function App() {
                     view={balanceSheetView} onViewChange={setBalanceSheetView} />} />}
               <button className="btn" onClick={() => go("finance")}>Back to Finance</button>
             </section>
+          )}
+          {page === "finance-budget" && me.data.user.role !== "auditor" && companies.length > 0 && (
+            <div className="profit-loss-import-bar">
+              <button className="btn primary" type="button" onClick={() => setImportKind("budget")}>
+                <Upload size={14} />Import Budget
+              </button>
+            </div>
           )}
           {page === "finance-budget" && (
             <section className="panel" aria-label="Budget workspace">
@@ -3437,15 +3451,16 @@ function App() {
           refresh(); setAccountCategoryFilter("all"); setSearch(""); setAccountResetTarget(null);
           notify(`${count} shared accounts deleted for all companies. Category headings have been kept.`);
         }} />}
-      {profitLossImportOpen && <ProfitLossImportDialog
+      {importKind && <ProfitLossImportDialog kind={importKind}
         scopeCompanyId={(companies.find((c: any) => String(c.id) === company) ?? companies[0])?.id}
         companies={companies}
-        onClose={() => setProfitLossImportOpen(false)}
-        onApplied={versionId => notify(`Version ${versionId} applied. Profit and Loss now shows its figures.`)}
+        onClose={() => setImportKind(null)}
+        onApplied={versionId => notify(`Version ${versionId} applied. ${IMPORT_KINDS[importKind].report} now shows its figures.`)}
         onImported={result => {
-          setProfitLossImportOpen(false);
-          queryClient.invalidateQueries({ queryKey: ["profit-loss-monthly"] });
-          queryClient.invalidateQueries({ queryKey: ["profit-loss-import-versions"] });
+          const cfg = IMPORT_KINDS[importKind];
+          setImportKind(null);
+          queryClient.invalidateQueries({ queryKey: [cfg.reportKey] });
+          queryClient.invalidateQueries({ queryKey: [cfg.versionsKey] });
           notify(result.edited ? `${result.name || `Version ${result.versionId}`} updated: ${result.months} company-month${result.months === 1 ? "" : "s"} replaced for ${result.companies} compan${result.companies === 1 ? "y" : "ies"}.` : `${result.name || `Version ${result.versionId}`} saved: ${result.months} company-month${result.months === 1 ? "" : "s"} across ${result.companies} compan${result.companies === 1 ? "y" : "ies"}.`);
         }} />}
       {accountImportTarget && <AccountImportDialog

@@ -64,7 +64,10 @@ export function buildMonthlyProfitLoss(accounts: ReportAccount[], amounts: Amoun
   };
 }
 
-export async function loadMonthlyProfitLoss(db: PoolClient, companyId: number, year: number, options: { fiscalYear?: boolean; now?: Date; range?: { from: { year: number; month: number }; to: { year: number; month: number } } } = {}) {
+export type ReportOptions = { fiscalYear?: boolean; now?: Date; range?: { from: { year: number; month: number }; to: { year: number; month: number } } };
+
+// Report columns for a company: calendar year, its fiscal year, or a custom month range.
+export async function resolvePeriod(db: PoolClient, companyId: number, year: number, options: ReportOptions) {
     let yearEnd: string | undefined;
     let endYear: number | null = null;
     if (options.fiscalYear && !options.range) {
@@ -73,9 +76,24 @@ export async function loadMonthlyProfitLoss(db: PoolClient, companyId: number, y
       yearEnd = company.year_end;
       endYear = company.year_end_year;
     }
-    const period = options.range ? customPeriod(options.range.from, options.range.to) : reportPeriod(year, yearEnd, options.now, endYear);
+    return options.range ? customPeriod(options.range.from, options.range.to) : reportPeriod(year, yearEnd, options.now, endYear);
+}
+
+// Imported figures cover whole calendar months only.
+export function calendarMonthsOf(period: Awaited<ReturnType<typeof resolvePeriod>>) {
+    return period.months.flatMap(m => {
+      const [y, mo, d] = m.start_date.split("-").map(Number);
+      const [ey, emo, ed] = m.end_date.split("-").map(Number);
+      return d === 1 && ed === 1 && ey * 12 + emo === y * 12 + mo + 1 ? [{ month: m.month, year: y, calendarMonth: mo }] : [];
+    });
+}
+
+// source "budget" reads only Budget imports (there is no budget ledger).
+export async function loadMonthlyProfitLoss(db: PoolClient, companyId: number, year: number, options: ReportOptions & { source?: "profit_loss" | "budget" } = {}) {
+    const source = options.source ?? "profit_loss";
+    const period = await resolvePeriod(db, companyId, year, options);
     const accounts = (await db.query("SELECT code,parent_code,category_id FROM shared_accounts WHERE category_id IN (7,8,9,10,11,12)")).rows;
-    const amounts = (await db.query(
+    const amounts = source === "budget" ? [] : (await db.query(
       `SELECT a.code,p.month,
         sum(CASE WHEN s.category_id IN (7,8,10) THEN l.credit-l.debit ELSE l.debit-l.credit END)::text AS amount
        FROM journal_lines l
@@ -90,21 +108,17 @@ export async function loadMonthlyProfitLoss(db: PoolClient, companyId: number, y
       [companyId, period.start, period.endExclusive, JSON.stringify(period.months)])).rows;
     // Imported AutoCount figures cover whole calendar months; the newest
     // version applied most recently for a month replaces the ledger figures.
-    const calendarMonths = period.months.flatMap(m => {
-      const [y, mo, d] = m.start_date.split("-").map(Number);
-      const [ey, emo, ed] = m.end_date.split("-").map(Number);
-      return d === 1 && ed === 1 && ey * 12 + emo === y * 12 + mo + 1 ? [{ month: m.month, year: y, calendarMonth: mo }] : [];
-    });
+    const calendarMonths = calendarMonthsOf(period);
     const imported = (await db.query(
       `WITH wanted AS (SELECT * FROM jsonb_to_recordset($2::jsonb) AS w(month int,year int,"calendarMonth" int)),
        latest AS (
          SELECT DISTINCT ON (w.month) w.month,p.version_id,p.year,p.month AS cm,v.created_at,v.name
-         FROM wanted w JOIN profit_loss_import_periods p ON p.company_id=$1 AND p.year=w.year AND p.month=w."calendarMonth"
-         JOIN profit_loss_import_versions v ON v.id=p.version_id
+         FROM wanted w JOIN ${source}_import_periods p ON p.company_id=$1 AND p.year=w.year AND p.month=w."calendarMonth"
+         JOIN ${source}_import_versions v ON v.id=p.version_id
          ORDER BY w.month,v.applied_at DESC,p.version_id DESC)
        SELECT l.month,l.version_id,l.created_at,l.name,
          COALESCE(json_agg(json_build_object('code',iv.account_code,'amount',iv.amount::text)) FILTER (WHERE iv.account_code IS NOT NULL),'[]') AS rows
-       FROM latest l LEFT JOIN profit_loss_import_values iv
+       FROM latest l LEFT JOIN ${source}_import_values iv
          ON iv.version_id=l.version_id AND iv.company_id=$1 AND iv.year=l.year AND iv.month=l.cm
        GROUP BY l.month,l.version_id,l.created_at,l.name`,
       [companyId, JSON.stringify(calendarMonths)])).rows;
@@ -114,7 +128,7 @@ export async function loadMonthlyProfitLoss(db: PoolClient, companyId: number, y
       ...imported.flatMap(r => r.rows.map((v: any) => ({ code: v.code, month: r.month, amount: v.amount }))),
     ];
     return { companyId, year: period.year, period, monthLabels: period.months.map(m => m.label),
-      source: imported.length ? "posted-ledger+import" : "posted-ledger",
+      source: source === "budget" ? "budget-import" : imported.length ? "posted-ledger+import" : "posted-ledger",
       importedMonths: imported.map(r => ({ month: r.month, versionId: r.version_id, versionName: r.name ?? `Version ${r.version_id}`, importedAt: r.created_at }))
         .sort((a, b) => a.month - b.month),
       ...buildMonthlyProfitLoss(accounts, combined, period.months.length) };
@@ -126,13 +140,17 @@ const monthParam = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Use a month in Y
 
 type LoadOptions = Parameters<typeof loadMonthlyProfitLoss>[3];
 
-// Consolidated = straight sum of each company's report (no intercompany eliminations).
-export async function loadConsolidatedProfitLoss(db: PoolClient, companyIds: number[], year: number, options: LoadOptions = {}) {
+export async function checkConsolidatedFiscal(db: PoolClient, companyIds: number[], options: ReportOptions = {}) {
   if (options?.fiscalYear && !options.range) {
     const ends = (await db.query("SELECT DISTINCT year_end,year_end_year FROM companies WHERE id=ANY($1)", [companyIds])).rows.map(r => r.year_end);
     if (ends.some(e => !e)) throw new RangeError("Set every company's financial year end in Workspace → Companies to view a consolidated fiscal year.");
     if (ends.length > 1) throw new RangeError("The companies have different financial year ends, so a consolidated fiscal year can't be shown. Untick Fiscal Year or use Custom.");
   }
+}
+
+// Consolidated = straight sum of each company's report (no intercompany eliminations).
+export async function loadConsolidatedProfitLoss(db: PoolClient, companyIds: number[], year: number, options: LoadOptions = {}) {
+  await checkConsolidatedFiscal(db, companyIds, options);
   const reports: Awaited<ReturnType<typeof loadMonthlyProfitLoss>>[] = [];
   for (const id of companyIds) reports.push(await loadMonthlyProfitLoss(db, id, year, options));
   const [first] = reports;
@@ -145,15 +163,16 @@ export async function loadConsolidatedProfitLoss(db: PoolClient, companyIds: num
   return result;
 }
 
-export function profitLossMonthly({ access, accessibleCompanies, fail }: any) {
-  const router = Router();
-  router.get("/profit-loss/monthly", async (req: any, res) => {
+type Loader = (db: PoolClient, companyIds: number[], year: number, options: ReportOptions) => Promise<any>;
+
+// GET <path>?company=<id|all>&year= | fiscalYear=true | from=&to= — shared by all monthly reports.
+export function monthlyReportRoute(router: Router, path: string, load: { single: Loader; consolidated: Loader }, { access, accessibleCompanies, fail }: any) {
+  router.get(path, async (req: any, res) => {
     // "all" consolidates every active company the user can already open individually.
     const consolidated = req.query.company === "all";
     const companyIds: number[] = consolidated ? await accessibleCompanies(req) : await access(req);
     if (!companyIds.length) throw fail("No companies available.", 404);
-    const run = (year: number, options: LoadOptions) => transaction(db => consolidated
-      ? loadConsolidatedProfitLoss(db, companyIds, year, options) : loadMonthlyProfitLoss(db, companyIds[0], year, options));
+    const run = (year: number, options: ReportOptions) => transaction(db => (consolidated ? load.consolidated : load.single)(db, companyIds, year, options));
     try {
       if (req.query.from !== undefined || req.query.to !== undefined) {
         const range = { from: monthParam.parse(req.query.from), to: monthParam.parse(req.query.to) };
@@ -164,5 +183,14 @@ export function profitLossMonthly({ access, accessibleCompanies, fail }: any) {
       res.json(await run(year, { fiscalYear }));
     } catch (e) { if (e instanceof RangeError) throw fail(e.message); throw e; }
   });
+}
+
+export function profitLossMonthly(deps: any) {
+  const router = Router();
+  for (const [path, source] of [["/profit-loss/monthly", "profit_loss"], ["/budget/monthly", "budget"]] as const)
+    monthlyReportRoute(router, path, {
+      single: (db, ids, year, options) => loadMonthlyProfitLoss(db, ids[0], year, { ...options, source }),
+      consolidated: (db, ids, year, options) => loadConsolidatedProfitLoss(db, ids, year, { ...options, source }),
+    }, deps);
   return router;
 }

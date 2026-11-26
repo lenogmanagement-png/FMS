@@ -23,7 +23,7 @@ export function GroupedAccountsTable({ accounts, categories, filter, search, can
   monthlyYear?: number;
   showAccountDescription?: boolean;
   // Fiscal month headings come from the server's company-specific period.
-  monthlyValues?: { accounts: Record<string, string[]>; salesTotals: string[]; salesAdjustmentTotals: string[]; salesAndAdjustmentsTotals: string[]; costOfGoodsSoldTotals: string[]; expenseTotals: string[]; grossProfitTotals: string[]; netProfitBeforeTaxTotals: string[]; taxTotals: string[]; netProfitAfterTaxTotals: string[]; monthLabels?: string[] };
+  monthlyValues?: { accounts: Record<string, (string | null)[]>; categoryTotals?: Record<string, (string | null)[]>; salesTotals: string[]; salesAdjustmentTotals: string[]; salesAndAdjustmentsTotals: string[]; costOfGoodsSoldTotals: string[]; expenseTotals: string[]; grossProfitTotals: string[]; netProfitBeforeTaxTotals: string[]; taxTotals: string[]; netProfitAfterTaxTotals: string[]; monthLabels?: string[] };
   accountSubtotalLabels?: Record<string, string>;
   showParentSubtotals?: boolean;
   includeZero?: boolean;
@@ -35,12 +35,16 @@ export function GroupedAccountsTable({ accounts, categories, filter, search, can
   const months = monthlyYear === undefined ? [] : columnLabels ?? monthlyValues?.monthLabels ??
     ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"].map(m => `${m} ${monthlyYear}`);
   const formatAmount = (value: string) => Number(value).toLocaleString("en-MY", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const monthlyCells = (values?: string[]) => months.map((month, index) => <td key={index} className={`account-month-cell${month === "Total" ? " account-total-cell" : ""}`}
-    title={values ? "MYR · Posted ledger · Parent accounts include child balances" : "Amount not set up yet"}>
-    {values ? formatAmount(values[index]) : "—"}</td>);
+  // null = no figures for that column (e.g. a Balance Sheet month with no import).
+  const monthlyCells = (values?: (string | null)[]) => months.map((month, index) => {
+    const value = values?.[index];
+    return <td key={index} className={`account-month-cell${month === "Total" ? " account-total-cell" : ""}`}
+      title={value != null ? "MYR · Parent accounts include child balances" : "No figures for this period"}>
+      {value != null ? formatAmount(value) : "—"}</td>;
+  });
   const [collapsed, setCollapsed] = useState<Set<number | null>>(() => new Set());
   const [collapsedParents, setCollapsedParents] = useState<Set<number>>(() => new Set());
-  const showValues = (values?: string[]) => includeZero || hasNonZeroMonths(values);
+  const showValues = (values?: (string | null)[]) => includeZero || hasNonZeroMonths(values);
   useEffect(() => {
     if (!parentExpansion) return;
     const level = parentExpansion.level;
@@ -174,9 +178,9 @@ export function GroupedAccountsTable({ accounts, categories, filter, search, can
           </Fragment>) : <tr><td colSpan={(months.length ? 2 + months.length : 4) + (canEdit ? 1 : 0)} className="account-category-empty">
             {!includeZero && allRows.length ? "No non-zero accounts for the selected period." : search ? "No matching accounts in this category." : "No accounts in this category yet."}
           </td></tr>)}
-          {showLabelTotals && (!monthlyValues || includeZero) && <tr className="account-subtotal-row" data-category-total={category.name}>
+          {showLabelTotals && showValues(monthlyValues?.categoryTotals?.[String(category.id)]) && <tr className="account-subtotal-row" data-category-total={category.name}>
             <th scope="row" colSpan={2}>TOTAL {category.name.toUpperCase()}</th>
-            {months.length ? monthlyCells() : <><td /><td /></>}
+            {months.length ? monthlyCells(monthlyValues?.categoryTotals?.[String(category.id)]) : <><td /><td /></>}
             {canEdit && <td />}
           </tr>}
           {monthlyValues && months.length > 0 && category.name === "Sales" && showValues(monthlyValues.salesTotals) && <tr className="account-subtotal-row">

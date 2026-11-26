@@ -1,10 +1,10 @@
-export function hasNonZeroMonths(values?: string[]) {
+export function hasNonZeroMonths(values?: (string | null)[]) {
   // Missing data is not a zero balance.
   return !values || values.some(value => Number(value) !== 0);
 }
 
 export function nonZeroReportRows<T extends { account: { id: number; code: string }; depth: number }>(
-  rows: T[], values: Record<string, string[]>,
+  rows: T[], values: Record<string, (string | null)[]>,
 ) {
   const keep = new Set<number>();
   const path: number[] = [];

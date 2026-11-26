@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { GroupedAccountsTable } from "./GroupedAccountsTable";
 import { accountHierarchy } from "./account-hierarchy";
 
@@ -92,7 +92,7 @@ export function ProfitLossCategories({ companyId, accountsCompanyId, year, onYea
 }
 
 // Budget lists the same Chart of Accounts structure as Profit and Loss (categories,
-// parent/child hierarchy, breakdown level). Budget amounts are not stored yet, so cells show "—".
+// parent/child hierarchy, breakdown level) with imported budget amounts.
 export function BudgetCategories({ companyId, accountsCompanyId, year, onYearChange }: { companyId: number | "all"; accountsCompanyId?: number; year: number; onYearChange: (year: number) => void }) {
   const [allExpanded, setAllExpanded] = useState(true);
   const [parentExpansion, setParentExpansion] = useState<{ expanded: boolean; level?: number; revision: number }>();
@@ -123,13 +123,13 @@ export function BudgetCategories({ companyId, accountsCompanyId, year, onYearCha
         {allExpanded ? "Collapse all" : "Expand all"}
       </button>
     </div>
-    <ReportAccountCategories companyId={companyId} accountsCompanyId={accountsCompanyId} report="Budget" names={categoryNames} monthlyYear={year} figures={false}
+    <ReportAccountCategories companyId={companyId} accountsCompanyId={accountsCompanyId} report="Budget" names={categoryNames} monthlyYear={year}
       parentExpansion={parentExpansion} onExpansionChange={setAllExpanded} />
   </>;
 }
 
-// Balance Sheet uses the same controls and month columns as Profit and Loss.
-// Balance Sheet amounts are not stored yet, so every amount cell shows "—".
+// Balance Sheet uses the same controls and month columns as Profit and Loss, with
+// imported month-end balances. Months without an applied import show "—".
 export function BalanceSheetCategories(props: Omit<Parameters<typeof ProfitLossCategories>[0], "report">) {
   return <ProfitLossCategories {...props} report="Balance Sheet" />;
 }
@@ -141,9 +141,10 @@ function ReportAccountCategories({ companyId, accountsCompanyId, report, names, 
   parentExpansion?: { expanded: boolean; revision: number }; onExpansionChange?: (expanded: boolean) => void;
   fiscalYear?: boolean;
 }) {
+  const endpoint = report === "Balance Sheet" ? "balance-sheet" : report === "Budget" ? "budget" : "profit-loss";
   const monthly = useQuery({
-    queryKey: ["profit-loss-monthly", String(companyId), view?.mode === "custom" ? `${monthParam(view.from)}..${monthParam(view.to)}` : fiscalYear ? "fiscal" : monthlyYear],
-    queryFn: () => load(`/api/profit-loss/monthly?company=${companyId}&${view?.mode === "custom" ? `from=${monthParam(view.from)}&to=${monthParam(view.to)}`
+    queryKey: [`${endpoint}-monthly`, String(companyId), view?.mode === "custom" ? `${monthParam(view.from)}..${monthParam(view.to)}` : fiscalYear ? "fiscal" : monthlyYear],
+    queryFn: () => load(`/api/${endpoint}/monthly?company=${companyId}&${view?.mode === "custom" ? `from=${monthParam(view.from)}&to=${monthParam(view.to)}`
       : fiscalYear ? "fiscalYear=true" : `year=${monthlyYear}`}`),
     enabled: monthlyYear !== undefined && figures,
   });
@@ -156,15 +157,24 @@ function ReportAccountCategories({ companyId, accountsCompanyId, report, names, 
     queryKey: ["account-categories"],
     queryFn: () => load("/api/account-categories"),
   });
+  // AutoCount's uncoded PROFIT/(LOSS) row sits under Retained Earnings (stored under an empty code).
+  // Memoised: the table resets its expand/collapse state whenever the account list changes identity.
+  const hasProfitLoss = report === "Balance Sheet" && figures && !!monthly.data?.accounts?.[""];
+  const reportAccounts = useMemo(() => {
+    const retainedEarnings = categories.data?.find((c: { name: string }) => c.name === "Retained Earnings");
+    return hasProfitLoss && accounts.data && retainedEarnings
+      ? [...accounts.data, { id: -1, code: "", name: "PROFIT/(LOSS)", type: "equity", active: true, category_id: retainedEarnings.id, parent_code: null }]
+      : accounts.data;
+  }, [hasProfitLoss, accounts.data, categories.data]);
   if (accounts.isPending || categories.isPending || (monthlyYear !== undefined && figures && monthly.isPending)) return <p role="status">Loading account categories…</p>;
   if (accounts.isError || categories.isError || (monthlyYear !== undefined && figures && monthly.isError)) return <p role="alert">{monthly.isError ? (monthly.error as Error).message : "Unable to load accounts or financial figures."} <button className="btn"
     onClick={() => { accounts.refetch(); categories.refetch(); if (monthlyYear !== undefined && figures) monthly.refetch(); }}>Retry</button></p>;
   const ordered = names.map(name => categories.data.find((c: { name: string }) => c.name === name));
   if (ordered.some(c => !c)) return <p role="alert">A required {report} category is missing from Chart of Accounts.</p>;
   // Only month headings and the period come from the server for Balance Sheet; no amounts exist yet.
-  // Budget has no figures; ignore any cached Profit and Loss data that shares the query key.
-  const reportData = !figures ? undefined : monthly.data && report === "Balance Sheet" ? { ...monthly.data, accounts: {}, importedMonths: [] } : monthly.data;
-  const columns = reportData ? columnsForView(reportData, view?.mode ?? "monthly") : undefined;
+  const reportData = figures ? monthly.data : undefined;
+  // Balance Sheet figures are balances: a quarter or year shows its closing month, never a sum.
+  const columns = reportData ? columnsForView(reportData, view?.mode ?? "monthly", report === "Balance Sheet") : undefined;
   const displayed = ordered.map(c => c.name === "Other Assets" ? { ...c, name: "Other Asset" } : c);
   return <>
     {fiscalYear && monthly.data?.period && <p className="profit-loss-period" role="status" aria-label="Fiscal year period">
@@ -178,14 +188,14 @@ function ReportAccountCategories({ companyId, accountsCompanyId, report, names, 
         .map((m: { versionId: number; versionName: string }) => [m.versionId, m.versionName])).entries()]
         .sort((a, b) => a[0] - b[0]).map(([, name]) => name).join(", ")}</strong>
     </p>}
-    {report === "Budget" ? <p>Accounts from Chart of Accounts, grouped by your Profit and Loss categories. Budget amounts are not set up yet.</p>
-      : report !== "Profit and Loss" && <p>Accounts from Chart of Accounts, grouped by your {report} categories. Financial amounts are not configured yet.</p>}
-    <GroupedAccountsTable accounts={accounts.data} categories={displayed} filter="all" search=""
+    {report !== "Profit and Loss" && reportData && !reportData.importedMonths?.length &&
+      <p role="status">No {report} figures have been imported for these months yet. Use Import {report} above to upload them.</p>}
+    <GroupedAccountsTable accounts={reportAccounts} categories={displayed} filter="all" search=""
       canEdit={false} onAdd={() => {}} onEdit={() => {}} includeUncategorized={false}
-      showParentSubtotals={report === "Profit and Loss" || report === "Balance Sheet"}
+      showParentSubtotals
       showLabelTotals={report === "Balance Sheet"}
       includeZero={includeZero} parentExpansion={parentExpansion} onExpansionChange={onExpansionChange}
-      accountSubtotalLabels={report === "Profit and Loss" ? {
+      accountSubtotalLabels={report !== "Balance Sheet" ? {
         ...(accounts.data.some((a: any) => a.code === "601-0000" && a.category_id === 9)
           ? { "601-0000": "Total Trading" } : {}),
         ...(accounts.data.some((a: any) =>

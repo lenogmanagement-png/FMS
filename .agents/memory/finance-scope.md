@@ -97,3 +97,8 @@ Editing a version (user request 2026-11-26) changes it in place and keeps its nu
 Company financial year end is chosen as month + year in the company Edit form (no day; stored as last day of month DD/MM plus a saved year). A saved year pins the fiscal year in reports; companies without a saved year roll forward from today. **Why:** user chose "Save and use the year" (2026-11-26).
 
 Upload versions can have an optional user-chosen name (set on Upload, editable via Edit); everywhere a version is shown, display the name, falling back to "Version N". The number stays the permanent identifier.
+
+Balance Sheet and Budget have their own imports with the same workflow as Profit and Loss (preview, company per file, blocked on invalid lines, named versions, edit/apply), each with separate version numbering (user request 2026-11-26).
+- Balance Sheet: AutoCount export has one undated "This Year / Balance" column, so the user picks the "as at" month. Figures are month-end balances: quarter/year columns show the latest month with figures, never a sum, and there is no Total column. Months without an import show "—" (no ledger fallback). AutoCount's uncoded PROFIT/(LOSS) row is stored per period and shown as a row under Retained Earnings.
+- Budget: the user's own flat file ("Acc. Code" column, unlabelled description, one Excel-date column per month). Amounts are each account's own figure; Sales Adjustment is negated like the P&L import. No ledger fallback.
+**Why:** the user asked for imports "with the same logic as Profit and Loss" and supplied these sample layouts.

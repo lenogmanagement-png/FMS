@@ -4,7 +4,15 @@ import fs from "node:fs/promises";
 import { z } from "zod";
 import { query, transaction } from "./db";
 import { lockSharedChart } from "./shared-accounts";
-import { parseStatementWorkbook, suggestCompany, type StatementEntry } from "./profit-loss-import-parser";
+import { parseStatementWorkbook, suggestCompany, type ImportKind, type StatementEntry } from "./profit-loss-import-parser";
+
+// Profit and Loss, Balance Sheet and Budget imports share one workflow; each has
+// its own tables (and so its own version numbers) and route prefix.
+const KINDS: Record<ImportKind, { table: string; route: string; label: string; fileHint: string }> = {
+  profit_loss: { table: "profit_loss", route: "profit-loss-imports", label: "Profit and Loss", fileHint: "AutoCount Profit and Loss" },
+  balance_sheet: { table: "balance_sheet", route: "balance-sheet-imports", label: "Balance Sheet", fileHint: "AutoCount Balance Sheet" },
+  budget: { table: "budget", route: "budget-imports", label: "Budget", fileHint: "budget" },
+};
 
 const MAX_FILES = 20;
 const confirmSchema = z.object({
@@ -17,8 +25,23 @@ const confirmSchema = z.object({
   })).min(1),
 });
 
-export function profitLossImports({ access, writer, fail, upload, uploadGuard }: any) {
+export function profitLossImports(deps: any) {
   const router = Router();
+  for (const kind of Object.keys(KINDS) as ImportKind[]) router.use(statementImports(kind, deps));
+  return router;
+}
+
+function statementImports(kind: ImportKind, { access, writer, fail, upload, uploadGuard }: any) {
+  const router = Router();
+  const { table: t, route, label: reportLabel, fileHint } = KINDS[kind];
+  // Table names come from the fixed KINDS map above, never from user input.
+  const T = { previews: `${t}_import_previews`, versions: `${t}_import_versions`, periods: `${t}_import_periods`, values: `${t}_import_values` };
+  const sql = (text: string) => text
+    .replace(/profit_loss_import_(previews|versions|periods|values)/g, (_, part: keyof typeof T) => T[part])
+    .replace(/profit_loss_import_version'/g, `${t}_import_version'`)
+    .replace(/Profit and Loss/g, reportLabel);
+  const q = (text: string, params?: any[]) => query(sql(text), params);
+  const dbq = (db: any, text: string, params?: any[]): Promise<{ rows: any[] }> => db.query(sql(text), params);
   // Management sees every company; other roles only the company in scope.
   const allowedCompanies = (req: any): Promise<number[]> =>
     access({ ...req, query: { company: "all" } }, true).catch(() => access(req));
@@ -27,11 +50,11 @@ export function profitLossImports({ access, writer, fail, upload, uploadGuard }:
     return id as number;
   };
 
-  router.get("/profit-loss-imports", async (req: any, res) => {
+  router.get(`/${route}`, async (req: any, res) => {
     const companies = await allowedCompanies(req);
     // Newest upload first. A period is "in use" when this version is the most
     // recently applied version for that company and month.
-    res.json(await query(
+    res.json(await q(
       `WITH winners AS (
          SELECT DISTINCT ON (p.company_id,p.year,p.month) p.company_id,p.year,p.month,p.version_id
          FROM profit_loss_import_periods p JOIN profit_loss_import_versions v ON v.id=p.version_id
@@ -54,47 +77,47 @@ export function profitLossImports({ access, writer, fail, upload, uploadGuard }:
        ORDER BY v.id DESC LIMIT 50`, [companies]));
   });
 
-  router.post("/profit-loss-imports/versions/:id/apply", async (req: any, res) => {
+  router.post(`/${route}/versions/:id/apply`, async (req: any, res) => {
     writer(req.user);
     const id = z.coerce.number().int().positive().parse(req.params.id);
-    const companyIds = (await query("SELECT DISTINCT company_id FROM profit_loss_import_periods WHERE version_id=$1", [id])).map((r: any) => r.company_id);
+    const companyIds = (await q("SELECT DISTINCT company_id FROM profit_loss_import_periods WHERE version_id=$1", [id])).map((r: any) => r.company_id);
     if (!companyIds.length) throw fail("Upload version not found.", 404);
     for (const companyId of companyIds) await companyAccess(req, companyId);
     await transaction(async db => {
-      await db.query("UPDATE profit_loss_import_versions SET applied_at=now() WHERE id=$1", [id]);
+      await dbq(db, "UPDATE profit_loss_import_versions SET applied_at=now() WHERE id=$1", [id]);
       for (const companyId of companyIds)
-        await db.query("INSERT INTO audit_logs(company_id,user_id,action,entity,entity_id) VALUES($1,$2,'Apply Profit and Loss import version','profit_loss_import_version',$3)",
+        await dbq(db, "INSERT INTO audit_logs(company_id,user_id,action,entity,entity_id) VALUES($1,$2,'Apply Profit and Loss import version','profit_loss_import_version',$3)",
           [companyId, req.user.id, String(id)]);
     });
     res.json({ ok: true, versionId: id });
   });
 
   // Rename only; figures are untouched. Blank name falls back to "Version N".
-  router.patch("/profit-loss-imports/versions/:id", async (req: any, res) => {
+  router.patch(`/${route}/versions/:id`, async (req: any, res) => {
     writer(req.user);
     const id = z.coerce.number().int().positive().parse(req.params.id);
     const { name } = z.object({ name: confirmSchema.shape.name.unwrap() }).parse(req.body);
-    const companyIds = (await query("SELECT DISTINCT company_id FROM profit_loss_import_periods WHERE version_id=$1", [id])).map((r: any) => r.company_id);
+    const companyIds = (await q("SELECT DISTINCT company_id FROM profit_loss_import_periods WHERE version_id=$1", [id])).map((r: any) => r.company_id);
     if (!companyIds.length) throw fail("Upload version not found.", 404);
     for (const companyId of companyIds) await companyAccess(req, companyId);
     await transaction(async db => {
-      await db.query("UPDATE profit_loss_import_versions SET name=$2 WHERE id=$1", [id, name || null]);
+      await dbq(db, "UPDATE profit_loss_import_versions SET name=$2 WHERE id=$1", [id, name || null]);
       for (const companyId of companyIds)
-        await db.query("INSERT INTO audit_logs(company_id,user_id,action,entity,entity_id) VALUES($1,$2,'Rename Profit and Loss import version','profit_loss_import_version',$3)",
+        await dbq(db, "INSERT INTO audit_logs(company_id,user_id,action,entity,entity_id) VALUES($1,$2,'Rename Profit and Loss import version','profit_loss_import_version',$3)",
           [companyId, req.user.id, String(id)]);
     });
     res.json({ ok: true, versionId: id, name: name || null });
   });
 
-  router.post("/profit-loss-imports/preview", uploadGuard, upload.array("files", MAX_FILES), async (req: any, res) => {
+  router.post(`/${route}/preview`, uploadGuard, upload.array("files", MAX_FILES), async (req: any, res) => {
     const files: any[] = req.files ?? [];
     try {
       writer(req.user);
-      if (!files.length) throw fail("Choose at least one AutoCount Profit and Loss .xlsx file.");
+      if (!files.length) throw fail(`Choose at least one ${fileHint} .xlsx file.`);
       if (files.some(f => !f.originalname.toLowerCase().endsWith(".xlsx"))) throw fail("Only .xlsx files are supported.");
-      const chart = new Map((await query("SELECT code,name,category_id FROM shared_accounts")).map((a: any) => [a.code, a]));
+      const chart = new Map((await q("SELECT code,name,category_id FROM shared_accounts")).map((a: any) => [a.code, a]));
       const allowed = await allowedCompanies(req);
-      const companies = await query("SELECT id,name,short_name FROM companies WHERE id=ANY($1) ORDER BY id", [allowed]);
+      const companies = await q("SELECT id,name,short_name FROM companies WHERE id=ANY($1) ORDER BY id", [allowed]);
       // Optional company chosen per file in the dialog (parallel to files).
       let chosen: (number | null)[] = [];
       if (req.body?.companyIds) {
@@ -106,7 +129,7 @@ export function profitLossImports({ access, writer, fail, upload, uploadGuard }:
       const entries: StatementEntry[] = [];
       for (const [index, file] of files.entries()) {
         let sheets: StatementEntry[];
-        try { sheets = await parseStatementWorkbook(file.path, file.originalname.slice(0, 180), chart as any); }
+        try { sheets = await parseStatementWorkbook(file.path, file.originalname.slice(0, 180), chart as any, kind); }
         catch (e: any) { throw fail(`${file.originalname}: unable to read workbook (${e.message}).`); }
         for (const entry of sheets) {
           entry.key = crypto.randomUUID();
@@ -115,33 +138,33 @@ export function profitLossImports({ access, writer, fail, upload, uploadGuard }:
         }
       }
       const id = crypto.randomUUID();
-      await query("INSERT INTO profit_loss_import_previews(id,user_id,entries) VALUES($1,$2,$3)", [id, req.user.id, JSON.stringify(entries)]);
+      await q("INSERT INTO profit_loss_import_previews(id,user_id,entries) VALUES($1,$2,$3)", [id, req.user.id, JSON.stringify(entries)]);
       res.json({ id, entries, companies });
     } finally {
       await Promise.all(files.map(f => fs.unlink(f.path).catch(() => {})));
     }
   });
 
-  router.delete("/profit-loss-imports/:id", async (req: any, res) => {
-    await query("DELETE FROM profit_loss_import_previews WHERE id=$1 AND user_id=$2 AND result IS NULL", [req.params.id, req.user.id]);
+  router.delete(`/${route}/:id`, async (req: any, res) => {
+    await q("DELETE FROM profit_loss_import_previews WHERE id=$1 AND user_id=$2 AND result IS NULL", [req.params.id, req.user.id]);
     res.json({ ok: true });
   });
 
-  router.post("/profit-loss-imports/:id/confirm", async (req: any, res) => {
+  router.post(`/${route}/:id/confirm`, async (req: any, res) => {
     writer(req.user);
     const { assignments, versionId, name } = confirmSchema.parse(req.body);
     const versionName = name || null;
     for (const a of assignments) await companyAccess(req, a.companyId);
     // Editing needs access to every company already in the version.
     if (versionId) {
-      const existing = (await query("SELECT DISTINCT company_id FROM profit_loss_import_periods WHERE version_id=$1", [versionId])).map((r: any) => r.company_id);
+      const existing = (await q("SELECT DISTINCT company_id FROM profit_loss_import_periods WHERE version_id=$1", [versionId])).map((r: any) => r.company_id);
       if (!existing.length) throw fail("Upload version not found.", 404);
       for (const companyId of existing) await companyAccess(req, companyId);
     }
     const result = await transaction(async db => {
       // Hold chart definitions steady while figures referencing them are written.
       await lockSharedChart(db);
-      const preview = (await db.query("SELECT * FROM profit_loss_import_previews WHERE id=$1 AND user_id=$2 FOR UPDATE",
+      const preview = (await dbq(db, "SELECT * FROM profit_loss_import_previews WHERE id=$1 AND user_id=$2 FOR UPDATE",
         [req.params.id, req.user.id])).rows[0];
       if (!preview) throw fail("Preview not found. Upload the files again.", 404);
       if (preview.result) return preview.result;
@@ -149,8 +172,8 @@ export function profitLossImports({ access, writer, fail, upload, uploadGuard }:
       const entries: StatementEntry[] = preview.entries;
       if (assignments.length !== entries.length || new Set(assignments.map(a => a.key)).size !== entries.length)
         throw fail("Assign a company to every uploaded statement.");
-      const active = new Set((await db.query("SELECT id FROM companies WHERE active")).rows.map(r => r.id));
-      const chart = new Map((await db.query("SELECT code,category_id FROM shared_accounts")).rows.map(r => [r.code, r.category_id]));
+      const active = new Set((await dbq(db, "SELECT id FROM companies WHERE active")).rows.map((r: any) => r.id));
+      const chart = new Map((await dbq(db, "SELECT code,category_id FROM shared_accounts")).rows.map((r: any) => [r.code, r.category_id]));
       const periods = new Map<string, { companyId: number; year: number; month: number; filename: string; entry: StatementEntry; index: number }>();
       for (const a of assignments) {
         const entry = entries.find(e => e.key === a.key);
@@ -172,30 +195,33 @@ export function profitLossImports({ access, writer, fail, upload, uploadGuard }:
       const replaced = [...new Set(assignments.map(a => a.companyId))];
       let version: { id: number };
       if (versionId) {
-        version = (await db.query("SELECT id FROM profit_loss_import_versions WHERE id=$1 FOR UPDATE", [versionId])).rows[0];
+        version = (await dbq(db, "SELECT id FROM profit_loss_import_versions WHERE id=$1 FOR UPDATE", [versionId])).rows[0];
         if (!version) throw fail("Upload version not found.", 404);
         // Replace each re-uploaded company's statement in this version; other companies keep theirs.
-        await db.query("DELETE FROM profit_loss_import_values WHERE version_id=$1 AND company_id=ANY($2)", [versionId, replaced]);
-        await db.query("DELETE FROM profit_loss_import_periods WHERE version_id=$1 AND company_id=ANY($2)", [versionId, replaced]);
+        await dbq(db, "DELETE FROM profit_loss_import_values WHERE version_id=$1 AND company_id=ANY($2)", [versionId, replaced]);
+        await dbq(db, "DELETE FROM profit_loss_import_periods WHERE version_id=$1 AND company_id=ANY($2)", [versionId, replaced]);
       } else {
-        version = (await db.query(
+        version = (await dbq(db, 
           "INSERT INTO profit_loss_import_versions(created_by,filenames,company_count,period_count,name) VALUES($1,$2,$3,$4,$5) RETURNING id",
           [req.user.id, [...new Set(entries.map(e => e.filename))], replaced.length, periods.size, versionName])).rows[0];
       }
       let values = 0;
       for (const p of periods.values()) {
-        await db.query("INSERT INTO profit_loss_import_periods(version_id,company_id,year,month,filename) VALUES($1,$2,$3,$4,$5)",
+        if (kind === "balance_sheet")
+          await dbq(db, "INSERT INTO profit_loss_import_periods(version_id,company_id,year,month,filename,profit_loss) VALUES($1,$2,$3,$4,$5,$6)",
+            [version.id, p.companyId, p.year, p.month, p.filename, p.entry.profitLoss?.[p.index] ?? null]);
+        else await dbq(db, "INSERT INTO profit_loss_import_periods(version_id,company_id,year,month,filename) VALUES($1,$2,$3,$4,$5)",
           [version.id, p.companyId, p.year, p.month, p.filename]);
         const rows = p.entry.lines.filter(l => Number(l.ownAmounts[p.index]) !== 0);
         if (rows.length) {
-          await db.query(
+          await dbq(db, 
             `INSERT INTO profit_loss_import_values(version_id,company_id,year,month,account_code,amount)
              SELECT $1,$2,$3,$4,code,amount FROM unnest($5::text[],$6::numeric[]) AS t(code,amount)`,
             [version.id, p.companyId, p.year, p.month, rows.map(l => l.code), rows.map(l => l.ownAmounts[p.index])]);
           values += rows.length;
         }
       }
-      if (versionId) await db.query(
+      if (versionId) await dbq(db, 
         `UPDATE profit_loss_import_versions v SET edited_at=now(), edited_by=$2,
            name=CASE WHEN $3 THEN $4 ELSE v.name END,
            filenames=(SELECT array_agg(DISTINCT filename) FROM profit_loss_import_periods WHERE version_id=v.id),
@@ -203,10 +229,10 @@ export function profitLossImports({ access, writer, fail, upload, uploadGuard }:
            period_count=(SELECT count(*) FROM profit_loss_import_periods WHERE version_id=v.id)
          WHERE id=$1`, [versionId, req.user.id, name !== undefined, versionName]);
       for (const companyId of replaced)
-        await db.query("INSERT INTO audit_logs(company_id,user_id,action,entity,entity_id) VALUES($1,$2,$3,'profit_loss_import_version',$4)",
-          [companyId, req.user.id, versionId ? "Edit Profit and Loss import version" : "Import Profit and Loss", String(version.id)]);
-      const outcome = { versionId: version.id, name: versionName ?? (versionId ? (await db.query("SELECT name FROM profit_loss_import_versions WHERE id=$1", [version.id])).rows[0].name : null), edited: !!versionId, companies: replaced.length, months: periods.size, values };
-      await db.query("UPDATE profit_loss_import_previews SET result=$2 WHERE id=$1", [preview.id, JSON.stringify(outcome)]);
+        await dbq(db, "INSERT INTO audit_logs(company_id,user_id,action,entity,entity_id) VALUES($1,$2,$3,'profit_loss_import_version',$4)",
+          [companyId, req.user.id, versionId ? `Edit ${reportLabel} import version` : `Import ${reportLabel}`, String(version.id)]);
+      const outcome = { versionId: version.id, name: versionName ?? (versionId ? (await dbq(db, "SELECT name FROM profit_loss_import_versions WHERE id=$1", [version.id])).rows[0].name : null), edited: !!versionId, companies: replaced.length, months: periods.size, values };
+      await dbq(db, "UPDATE profit_loss_import_previews SET result=$2 WHERE id=$1", [preview.id, JSON.stringify(outcome)]);
       return outcome;
     });
     res.json(result);

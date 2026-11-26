@@ -23,7 +23,8 @@ export function GroupedAccountsTable({ accounts, categories, filter, search, can
   accountSubtotalLabels?: Record<string, string>;
   showParentSubtotals?: boolean;
   includeZero?: boolean;
-  parentExpansion?: { expanded: boolean; revision: number };
+  // level: 1 = categories only, 2 = top-level accounts, 3+ = one more account depth each.
+  parentExpansion?: { expanded: boolean; level?: number; revision: number };
   onExpansionChange?: (expanded: boolean) => void;
 }) {
   // Column headings come from the server (or the selected view); default to calendar months.
@@ -38,6 +39,16 @@ export function GroupedAccountsTable({ accounts, categories, filter, search, can
   const showValues = (values?: string[]) => includeZero || hasNonZeroMonths(values);
   useEffect(() => {
     if (!parentExpansion) return;
+    const level = parentExpansion.level;
+    if (level !== undefined) {
+      // Collapse every parent at depth >= level - 2 so rows deeper than the level are hidden.
+      const ids = new Set<number>();
+      for (const category of categories) for (const { account, depth } of accountHierarchy(accounts.filter(a => a.category_id === category.id), ""))
+        if (depth >= level - 2) ids.add(account.id);
+      setCollapsedParents(ids);
+      setCollapsed(level <= 1 ? new Set(categories.map(c => c.id)) : new Set());
+      return;
+    }
     setCollapsedParents(parentExpansion.expanded ? new Set() : new Set(accounts.map(a => a.id)));
     setCollapsed(new Set());
   }, [parentExpansion, accounts]);

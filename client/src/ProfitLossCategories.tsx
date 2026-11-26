@@ -1,6 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { GroupedAccountsTable } from "./GroupedAccountsTable";
+import { accountHierarchy } from "./account-hierarchy";
+
+const PL_CATEGORY_IDS = [7, 8, 9, 10, 11, 12];
 import { columnsForView, customRangeError, monthParam, VIEW_OPTIONS, type MonthYear, type ProfitLossView, type ProfitLossViewMode } from "./profit-loss-view";
 
 const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -35,7 +38,15 @@ export function ProfitLossCategories({ companyId, accountsCompanyId, year, onYea
   const rangeError = custom ? customRangeError(view) : "";
   const [includeZero, setIncludeZero] = useState(true);
   const [allExpanded, setAllExpanded] = useState(true);
-  const [parentExpansion, setParentExpansion] = useState<{ expanded: boolean; revision: number }>();
+  const [parentExpansion, setParentExpansion] = useState<{ expanded: boolean; level?: number; revision: number }>();
+  const [level, setLevel] = useState("");
+  // Deepest account level across the Profit and Loss categories (shared chart, cached query).
+  const chart = useQuery({ queryKey: ["accounts", String(accountsCompanyId ?? companyId)],
+    queryFn: () => load(`/api/accounts?company=${accountsCompanyId ?? companyId}`) });
+  const maxLevel = 2 + Math.max(0, ...PL_CATEGORY_IDS.flatMap(id =>
+    accountHierarchy((chart.data ?? []).filter((a: any) => a.category_id === id), "").map(r => r.depth)));
+  const levelLabel = (n: number) => n === 1 ? "Level 1 · Account categories" : n === 2 ? "Level 2 · Parent accounts"
+    : n === maxLevel ? `Level ${n} · All accounts` : `Level ${n} · Sub-accounts`;
   return <>
     <div className="profit-loss-controls">
     <label className="field profit-loss-year"><span>View</span>
@@ -55,8 +66,17 @@ export function ProfitLossCategories({ companyId, accountsCompanyId, year, onYea
     <label className="profit-loss-zero"><input type="checkbox" checked={fiscalYear}
       onChange={event => onFiscalYearChange(event.target.checked)} /> Fiscal Year</label>
     </>}
-    <button className="btn" type="button" onClick={() =>
-      setParentExpansion(previous => ({ expanded: !allExpanded, revision: (previous?.revision ?? 0) + 1 }))}>
+    <label className="field profit-loss-year"><span>Breakdown level</span>
+      <select aria-label="Breakdown level" value={level} disabled={!chart.data} onChange={event => {
+        const value = event.target.value; setLevel(value);
+        if (value) setParentExpansion(previous => ({ expanded: Number(value) >= maxLevel, level: Number(value), revision: (previous?.revision ?? 0) + 1 }));
+      }}>
+        <option value="">Choose level…</option>
+        {Array.from({ length: maxLevel }, (_, i) => i + 1).map(n => <option key={n} value={n}>{levelLabel(n)}</option>)}
+      </select>
+    </label>
+    <button className="btn" type="button" onClick={() => { setLevel("");
+      setParentExpansion(previous => ({ expanded: !allExpanded, revision: (previous?.revision ?? 0) + 1 })); }}>
       {allExpanded ? "Collapse all" : "Expand all"}
     </button>
     <label className="profit-loss-zero"><input type="checkbox" checked={includeZero}

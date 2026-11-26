@@ -7,6 +7,14 @@ test("Profit and Loss import previews an AutoCount statement per company", async
   await page.locator("nav").getByRole("button", { name: "Profit and Loss", exact: true }).click();
   await page.getByRole("button", { name: "Import Profit and Loss" }).click();
   const dialog = page.getByRole("dialog", { name: "Import Profit and Loss" });
+  await expect(dialog.getByRole("tab", { name: "Upload", exact: true })).toHaveAttribute("aria-selected", "true");
+  await expect(dialog.getByRole("region", { name: "Upload versions" })).toHaveCount(0);
+  await dialog.getByRole("tab", { name: "Upload versions" }).click();
+  await expect(dialog.getByRole("region", { name: "Upload versions" })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Preview upload" })).toHaveCount(0);
+  await page.screenshot({ path: "/tmp/pl-versions-tab.png" });
+  await dialog.getByRole("tab", { name: "Upload", exact: true }).click();
+  await page.screenshot({ path: "/tmp/pl-upload-tab.png" });
   const rows = dialog.getByRole("table", { name: "Companies to import" });
   for (const name of ["LENOG SDN BHD", "LENOG SARAWAK", "SP PENGERANG"]) await expect(rows).toContainText(name);
   await expect(dialog.getByRole("button", { name: "Preview upload" })).toBeDisabled();

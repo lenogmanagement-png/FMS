@@ -34,6 +34,7 @@ export function ProfitLossImportDialog({ scopeCompanyId, companies, onClose, onI
   const [openEntry, setOpenEntry] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [tab, setTab] = useState<"upload" | "versions">("upload");
   const inputs = useRef<Record<number, HTMLInputElement | null>>({});
   const selected = companies.filter(c => files[c.id]);
 
@@ -97,7 +98,21 @@ export function ProfitLossImportDialog({ scopeCompanyId, companies, onClose, onI
         <h2 id="pl-import-title">Import Profit and Loss</h2>
         <p><strong>AutoCount Profit and Loss Statement · One or more companies per upload</strong></p>
       </div></div>
-      <div className="account-import-body">
+      <div className="company-report-tabs pl-import-tabs" role="tablist" aria-label="Import Profit and Loss sections">
+        {([["upload", "Upload"], ["versions", "Upload versions"]] as const).map(([id, label], index, all) =>
+          <button key={id} type="button" role="tab" id={`pl-import-tab-${id}`} aria-controls={`pl-import-panel-${id}`}
+            aria-selected={tab === id} tabIndex={tab === id ? 0 : -1} onClick={() => setTab(id)}
+            onKeyDown={e => {
+              if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+              e.preventDefault();
+              const next = all[(index + 1) % all.length][0];
+              setTab(next); document.getElementById(`pl-import-tab-${next}`)?.focus();
+            }}>{label}</button>)}
+      </div>
+      {tab === "versions" && <div className="account-import-body" id="pl-import-panel-versions" role="tabpanel" aria-labelledby="pl-import-tab-versions">
+        <UploadVersions scopeCompanyId={scopeCompanyId} disabled={busy} onApplied={onApplied} />
+      </div>}
+      <div className="account-import-body" id="pl-import-panel-upload" role="tabpanel" aria-labelledby="pl-import-tab-upload" hidden={tab !== "upload"}>
         <p>Upload the AutoCount Profit and Loss export for each company you want to update, preview, then confirm. All files are saved together as one import version.</p>
         <p>Each confirmed month replaces any earlier imported figures for that company and month. Parent accounts are recalculated from their child accounts, so totals are not double-counted. Nothing is saved until you confirm.</p>
         {!preview && <div className="account-import-preview pl-import-companies">
@@ -123,7 +138,6 @@ export function ProfitLossImportDialog({ scopeCompanyId, companies, onClose, onI
           </table>
         </div>}
         {selected.length > 0 && !preview && <p>{selected.length} of {companies.length} companies have a file.</p>}
-        {!preview && <UploadVersions scopeCompanyId={scopeCompanyId} disabled={busy} onApplied={onApplied} />}
         {error && <p role="alert">{error}</p>}
         {busy && <p role="status">Processing…</p>}
         {preview && <>
@@ -191,7 +205,8 @@ export function ProfitLossImportDialog({ scopeCompanyId, companies, onClose, onI
         </>}
       </div>
       <div className="modal-footer">
-        <button className="btn" disabled={busy} onClick={() => act(() => discard(true))}>Cancel</button>
+        <button className="btn" disabled={busy} onClick={() => act(() => discard(true))}>{tab === "upload" ? "Cancel" : "Close"}</button>
+        {tab === "upload" && <>
         <button className="btn" disabled={busy || (!selected.length && !preview)} onClick={() => act(() => discard(false))}>Reset</button>
         {!preview ? <button className="btn primary" disabled={!selected.length || busy} onClick={() => act(upload)}>Preview upload</button> :
           <button className="btn primary" disabled={busy || !canConfirm} onClick={() => act(async () => {
@@ -204,6 +219,7 @@ export function ProfitLossImportDialog({ scopeCompanyId, companies, onClose, onI
             });
             onImported(result);
           })}>Confirm import</button>}
+        </>}
       </div>
     </section>
   </div>;
@@ -243,7 +259,6 @@ function UploadVersions({ scopeCompanyId, disabled, onApplied }: { scopeCompanyI
   });
   const latest = versions.data?.[0]?.id;
   return <section className="pl-import-versions" aria-label="Upload versions">
-    <h3>Upload versions</h3>
     <p>Every confirmed upload is saved as a version. Apply an earlier version to use its figures again; newer versions stay in the list and can be applied back at any time.</p>
     {versions.isPending ? <p role="status">Loading upload versions…</p> :
       versions.isError ? <p role="alert">{(versions.error as Error).message} <button className="btn" onClick={() => versions.refetch()}>Retry</button></p> :

@@ -136,7 +136,7 @@ export function GroupedAccountsTable({ accounts, categories, filter, search, can
                 onClick={() => toggleParent(account.id)}>
                 {collapsedParents.has(account.id) ? <ChevronRight size={16} aria-hidden="true" /> : <ChevronDown size={16} aria-hidden="true" />}
                 <span>{account.name}</span>
-              </button> : <span>{depth > 0 && <span aria-hidden="true">↳ </span>}{account.name}</span>}
+              </button> : <span>{depth > 0 && !months.length && <span aria-hidden="true">↳ </span>}{account.name}</span>}
               {showAccountDescription && <small className="account-parent-label">
                 {account.parent_code ? `Child of ${account.parent_code}` : hasChildren ? "Parent account" : "Top-level account"}
               </small>}

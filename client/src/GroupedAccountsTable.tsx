@@ -31,7 +31,7 @@ export function GroupedAccountsTable({ accounts, categories, filter, search, can
   const months = monthlyYear === undefined ? [] : monthlyValues?.monthLabels ??
     ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"].map(m => `${m} ${monthlyYear}`);
   const formatAmount = (value: string) => Number(value).toLocaleString("en-MY", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const monthlyCells = (values?: string[]) => months.map((month, index) => <td key={index} className="account-month-cell"
+  const monthlyCells = (values?: string[]) => months.map((month, index) => <td key={index} className={`account-month-cell${month === "Total" ? " account-total-cell" : ""}`}
     title={values ? "MYR · Posted ledger · Parent accounts include child balances" : "Financial amount not configured"}>
     {values ? formatAmount(values[index]) : "—"}</td>);
   const [collapsed, setCollapsed] = useState<Set<number | null>>(() => new Set());
@@ -76,7 +76,7 @@ export function GroupedAccountsTable({ accounts, categories, filter, search, can
     <table className={`grouped-accounts${months.length ? " monthly-accounts" : ""}`} aria-label={tableLabel}
       style={months.length ? { minWidth: Math.max(640, 400 + months.length * 100) } : undefined}>
       <thead><tr><th>GL Code</th><th>Account name</th>
-        {months.length ? months.map((month, index) => <th key={index} className="account-month-cell" scope="col">{month}</th>) : <><th>Account type</th><th>Status</th></>}
+        {months.length ? months.map((month, index) => <th key={index} className={`account-month-cell${month === "Total" ? " account-total-cell" : ""}`} scope="col">{month}</th>) : <><th>Account type</th><th>Status</th></>}
         {canEdit && <th>Actions</th>}</tr></thead>
       {groups.map(category => {
         const expanded = !collapsed.has(category.id);
@@ -114,7 +114,7 @@ export function GroupedAccountsTable({ accounts, categories, filter, search, can
                 <span>{category.name} <small>({rows.length})</small></span>
               </button>
             </th>
-            {months.map((_, index) => <td key={index} className="account-month-cell" />)}
+            {months.map((month, index) => <td key={index} className={`account-month-cell${month === "Total" ? " account-total-cell" : ""}`} />)}
             {canEdit && <td><button className="btn" type="button"
               aria-label={`Add account under ${category.name}`}
               onClick={() => {

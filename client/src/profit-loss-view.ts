@@ -43,20 +43,20 @@ const shortMonth = (label: string) => label.replace(/ \d{4}$/, "");
 export function columnsForView<T extends Report>(data: T, mode: ProfitLossViewMode): T {
   const labels = data.monthLabels;
   const all = labels.map((_, i) => i);
+  const total = { label: "Total", indexes: all };
   if (mode === "quarterly") {
-    return regroup(data, Array.from({ length: Math.ceil(labels.length / 3) }, (_, q) => {
+    return regroup(data, [...Array.from({ length: Math.ceil(labels.length / 3) }, (_, q) => {
       const indexes = all.slice(q * 3, q * 3 + 3);
       const first = labels[indexes[0]], last = labels[indexes[indexes.length - 1]];
       const sameYear = first.slice(-4) === last.slice(-4) && /^\w{3} \d{4}$/.test(first);
       return { label: `Q${q + 1} (${sameYear ? shortMonth(first) : first} – ${last})`, indexes };
-    }));
+    }), total]);
   }
   if (mode === "yearly") {
     const fiscal = data.period?.mode === "fiscal";
     return regroup(data, [{ label: fiscal ? `FY ${data.period!.year}` : `Year ${data.period?.year ?? labels[0].slice(-4)}`, indexes: all }]);
   }
-  if (mode === "custom" && labels.length > 1) {
-    return regroup(data, [...all.map(i => ({ label: labels[i], indexes: [i] })), { label: "Total", indexes: all }]);
-  }
+  // Monthly and Custom: one column per month plus a Total at the right end.
+  if (labels.length > 1) return regroup(data, [...all.map(i => ({ label: labels[i], indexes: [i] })), total]);
   return data;
 }

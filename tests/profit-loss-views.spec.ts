@@ -8,7 +8,8 @@ test("Profit and Loss switches between monthly, quarterly, yearly and custom mon
   const view = page.getByLabel("View", { exact: true });
   const table = page.getByRole("table", { name: "Profit and Loss account categories" });
   await view.selectOption("quarterly");
-  await expect(table.locator("thead th")).toHaveCount(6);
+  await expect(table.locator("thead th")).toHaveCount(7);
+  await expect(table.locator("thead th").last()).toHaveText("Total");
   await view.selectOption("yearly");
   await expect(table.locator("thead th")).toHaveCount(3);
   await view.selectOption("custom");

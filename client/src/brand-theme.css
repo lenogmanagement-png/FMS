@@ -212,6 +212,7 @@ main {
 .profit-loss-month-picker select:last-of-type { width: 90px; }
 .monthly-accounts .account-month-cell { min-width: 90px; text-align: right; white-space: nowrap; }
 .monthly-accounts .account-child-name { min-width: 260px; }
+.monthly-accounts .account-total-cell { font-weight: 700; border-left: 2px solid color-mix(in srgb, var(--lf-primary) 45%, var(--border)); }
 .grouped-accounts .account-subtotal-row { font-weight: 700; background: color-mix(in srgb, var(--lf-primary) 16%, transparent); border-top: 2px solid var(--lf-primary); }
 .grouped-accounts[aria-label="Profit and Loss account categories"] .account-subtotal-row th { text-transform: uppercase; }
 .account-row-actions { display: flex; flex-wrap: wrap; gap: 12px; }

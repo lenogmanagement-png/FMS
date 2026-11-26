@@ -24,9 +24,10 @@ test("Fiscal Year disables the calendar dropdown and follows each company's year
     expect(data.period.start).toBe(expected.start);
     expect(data.period.end).toBe(expected.end);
     await expect(page.getByRole("status", { name: "Fiscal year period" })).toContainText(expected.label);
-    await expect(table.locator("thead .account-month-cell")).toHaveText(expected.months.map(m => m.label));
+    await expect(table.locator("thead .account-month-cell")).toHaveText([...expected.months.map(m => m.label), "Total"]);
     await expect(table.locator('[data-report-total="net-profit-after-tax"] .account-month-cell')).toHaveText(
-      data.netProfitAfterTaxTotals.map((v: string) => Number(v).toLocaleString("en-MY", { minimumFractionDigits: 2, maximumFractionDigits: 2 })));
+      [...data.netProfitAfterTaxTotals, data.netProfitAfterTaxTotals.reduce((t: number, v: string) => t + Number(v), 0)]
+        .map((v: string | number) => Number(v).toLocaleString("en-MY", { minimumFractionDigits: 2, maximumFractionDigits: 2 })));
   }
   await page.screenshot({ path: "test-results/profit-loss-fiscal.png" });
   await fiscal.uncheck();

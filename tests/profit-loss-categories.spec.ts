@@ -22,12 +22,12 @@ test("Profit and Loss retains its category order, month columns and clean accoun
     expect(response.ok()).toBe(true);
     expect((await response.json()).year).toBe(Number(year));
     await expect(page.getByLabel("Financial year", { exact: true })).toHaveValue(year);
-    await expect(table.locator("thead .account-month-cell")).toHaveText(months.map(m => `${m} ${year}`));
-    await expect(table.locator(".account-category-row .account-month-cell")).toHaveText(Array(72).fill(""));
+    await expect(table.locator("thead .account-month-cell")).toHaveText([...months.map(m => `${m} ${year}`), "Total"]);
+    await expect(table.locator(".account-category-row .account-month-cell")).toHaveText(Array(78).fill(""));
     await expect(table.locator(".account-category-row .account-month-cell[title]")).toHaveCount(0);
-    await expect(table.locator('tbody[aria-label="Sales"] .account-subtotal-row .account-month-cell')).toHaveCount(12);
-    await expect(table.locator('tbody[aria-label="Sales Adjustment"] .account-subtotal-row:not(.account-combined-total-row) .account-month-cell')).toHaveCount(12);
-    await expect(table.locator(".account-combined-total-row .account-month-cell")).toHaveCount(12);
+    await expect(table.locator('tbody[aria-label="Sales"] .account-subtotal-row .account-month-cell')).toHaveCount(13);
+    await expect(table.locator('tbody[aria-label="Sales Adjustment"] .account-subtotal-row:not(.account-combined-total-row) .account-month-cell')).toHaveCount(13);
+    await expect(table.locator(".account-combined-total-row .account-month-cell")).toHaveCount(13);
   }
   const total = await table.locator(".account-combined-total-row").boundingBox();
   const totalLabels = table.locator(".account-subtotal-row th");

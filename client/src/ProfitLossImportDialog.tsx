@@ -10,23 +10,24 @@ type Entry = {
 };
 type Company = { id: number; name: string; short_name: string };
 type Preview = { id: string; entries: Entry[]; companies: Company[] };
+// companyId 0 is the consolidated group (Budget), so test against null, not falsiness.
 type Assignment = { companyId: number | null; mtd: string };
 
 export type ImportKind = "profit_loss" | "balance_sheet" | "budget";
 // Each report has its own import routes, versions and report query; the workflow is identical.
 export const IMPORT_KINDS: Record<ImportKind, {
   api: string; report: string; versionsKey: string; reportKey: string; source: string; fileLabel: string;
-  mtdLabel: string; checkLabel: string; intro: string; categoryHint: string;
+  mtdLabel: string; checkLabel: string; intro: string; categoryHint: string; scope: string;
 }> = {
   profit_loss: { api: "profit-loss-imports", report: "Profit and Loss", versionsKey: "profit-loss-import-versions", reportKey: "profit-loss-monthly",
     source: "AutoCount Profit and Loss Statement", fileLabel: "AutoCount file (.xlsx)", mtdLabel: "M-T-D month", checkLabel: "AutoCount totals check",
-    intro: "Upload the AutoCount Profit and Loss export for each company you want to update, preview, then confirm.", categoryHint: "Profit and Loss" },
+    intro: "Upload the AutoCount Profit and Loss export for each company you want to update, preview, then confirm.", categoryHint: "Profit and Loss", scope: "One or more companies per upload" },
   balance_sheet: { api: "balance-sheet-imports", report: "Balance Sheet", versionsKey: "balance-sheet-import-versions", reportKey: "balance-sheet-monthly",
     source: "AutoCount Balance Sheet Statement", fileLabel: "AutoCount file (.xlsx)", mtdLabel: "Balance as at", checkLabel: "AutoCount totals check",
-    intro: "Upload the AutoCount Balance Sheet export for each company you want to update, choose the month-end the balances are as at, preview, then confirm.", categoryHint: "Balance Sheet" },
+    intro: "Upload the AutoCount Balance Sheet export for each company you want to update, choose the month-end the balances are as at, preview, then confirm.", categoryHint: "Balance Sheet", scope: "One or more companies per upload" },
   budget: { api: "budget-imports", report: "Budget", versionsKey: "budget-import-versions", reportKey: "budget-monthly",
     source: "Budget file with one column per month", fileLabel: "Budget file (.xlsx)", mtdLabel: "M-T-D month", checkLabel: "Totals check",
-    intro: "Upload the budget file for each company you want to update, preview, then confirm.", categoryHint: "Profit and Loss" },
+    intro: "Upload the consolidated budget file for all companies, preview, then confirm.", categoryHint: "Profit and Loss", scope: "One consolidated budget for all companies" },
 };
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -106,10 +107,10 @@ export function ProfitLossImportDialog({ kind = "profit_loss", scopeCompanyId, c
   const seen = new Set<string>();
   for (const e of entries) {
     const companyId = assignments[e.key]?.companyId;
-    if (!companyId) continue;
+    if (companyId == null) continue;
     for (const p of periodsOf(e)) { const k = `${companyId}|${p}`; if (seen.has(k)) duplicates.add(e.key); seen.add(k); }
   }
-  const unassigned = entries.filter(e => !assignments[e.key]?.companyId).length;
+  const unassigned = entries.filter(e => assignments[e.key]?.companyId == null).length;
   const invalid = entries.filter(entryInvalid).length;
   const canConfirm = !!preview && entries.length > 0 && !unassigned && !invalid && !duplicates.size;
   // Every invalid line item across all files, so users know exactly what to fix in Chart of Accounts.
@@ -121,7 +122,7 @@ export function ProfitLossImportDialog({ kind = "profit_loss", scopeCompanyId, c
     <section className="modal wide account-import-dialog" role="dialog" aria-modal="true" aria-labelledby="pl-import-title">
       <div className="modal-heading"><div>
         <h2 id="pl-import-title">Import {cfg.report}</h2>
-        <p><strong>{cfg.source} · One or more companies per upload</strong></p>
+        <p><strong>{cfg.source} · {cfg.scope}</strong></p>
       </div></div>
       <div className="company-report-tabs pl-import-tabs" role="tablist" aria-label={`Import ${cfg.report} sections`}>
         {([["upload", "Upload"], ["versions", "Upload versions"]] as const).map(([id, label], index, all) =>
@@ -149,7 +150,7 @@ export function ProfitLossImportDialog({ kind = "profit_loss", scopeCompanyId, c
           <button className="btn" type="button" disabled={busy || !!preview} onClick={() => { setEditing(null); setFiles({}); setVersionName("");
             Object.values(inputs.current).forEach(el => { if (el) el.value = ""; }); }}>Stop editing</button>
         </div> : <p>{cfg.intro} All files are saved together as one import version.</p>}
-        <p>Each confirmed month replaces any earlier imported figures for that company and month. {kind === "budget"
+        <p>Each confirmed month replaces any earlier imported figures for {kind === "budget" ? "that month" : "that company and month"}. {kind === "budget"
           ? "Each row is saved as that account's own amount; parent accounts add up their child accounts."
           : "Parent accounts are recalculated from their child accounts, so totals are not double-counted."} Nothing is saved until you confirm.</p>
         <label className="field pl-import-name">
@@ -187,7 +188,7 @@ export function ProfitLossImportDialog({ kind = "profit_loss", scopeCompanyId, c
         {busy && <p role="status">Processing…</p>}
         {preview && <>
           <h3>Preview</h3>
-          <p>{entries.length} statement{entries.length === 1 ? "" : "s"} · {new Set(entries.map(e => assignments[e.key]?.companyId).filter(Boolean)).size} compan{new Set(entries.map(e => assignments[e.key]?.companyId).filter(Boolean)).size === 1 ? "y" : "ies"} · this preview expires in 30 minutes.</p>
+          <p>{entries.length} statement{entries.length === 1 ? "" : "s"} · {new Set(entries.map(e => assignments[e.key]?.companyId).filter(id => id != null)).size} compan{new Set(entries.map(e => assignments[e.key]?.companyId).filter(id => id != null)).size === 1 ? "y" : "ies"} · this preview expires in 30 minutes.</p>
           {invalid > 0 && <div className="pl-import-blocked" role="alert">
             <p><strong>Import blocked.</strong> {invalid} statement{invalid === 1 ? " has" : "s have"} errors, so nothing can be imported until every line is valid.
               {invalidLines.some(x => missingFromChart(x.line)) && ` Add the accounts below to Chart of Accounts (under a ${cfg.categoryHint} category),`} then Reset and upload again.</p>
@@ -212,7 +213,7 @@ export function ProfitLossImportDialog({ kind = "profit_loss", scopeCompanyId, c
                 const a = assignments[e.key];
                 const hasMtd = e.columns.some(c => c.kind === "mtd");
                 const mismatches = e.checks.filter(c => !c.matches).length;
-                const status = entryInvalid(e) ? "Errors" : duplicates.has(e.key) ? "Duplicate month" : !a?.companyId ? "Choose company" : "Ready";
+                const status = entryInvalid(e) ? "Errors" : duplicates.has(e.key) ? "Duplicate month" : a?.companyId == null ? "Choose company" : "Ready";
                 return <tr key={e.key} className={entryInvalid(e) || duplicates.has(e.key) ? "import-invalid" : ""}>
                   <td>{companyName(a?.companyId ?? null) || "—"}</td>
                   <td>{e.filename}{e.sheet && <><br /><small>Sheet: {e.sheet}</small></>}</td>

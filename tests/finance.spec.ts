@@ -18,7 +18,8 @@ test(`${name} is accessible from Finance and the sidebar`, async ({ page }) => {
   if (name === "Budget") {
     const labels = await page.locator("nav button").allTextContents();
     expect(labels.indexOf("Budget")).toBe(labels.indexOf("Balance Sheet") + 1);
-    await expect(page.getByRole("tablist", { name: "Budget companies" })).toBeVisible();
+    await expect(page.getByRole("tablist", { name: "Budget companies" })).toHaveCount(0);
+    await expect(page.getByText("Consolidated budget · all companies")).toBeVisible();
     const table = page.getByRole("table", { name: "Budget account categories" });
     for (const category of ["Sales", "Sales Adjustment", "Cost of Goods Sold", "Other Income", "Expenses", "Tax"])
       await expect(table.locator(`tbody[aria-label="${category}"]`)).toHaveCount(1);

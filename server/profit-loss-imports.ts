@@ -14,13 +14,17 @@ const KINDS: Record<ImportKind, { table: string; route: string; label: string; f
   budget: { table: "budget", route: "budget-imports", label: "Budget", fileHint: "budget" },
 };
 
+// Budget is one consolidated group budget: its rows use company 0 (see migration 018).
+export const GROUP_BUDGET_ID = 0;
+const GROUP_BUDGET = { id: GROUP_BUDGET_ID, name: "Consolidated (all companies)", short_name: "Group" };
+
 const MAX_FILES = 20;
 const confirmSchema = z.object({
   versionId: z.number().int().positive().optional(),
   name: z.string().trim().max(80, "Keep the version name to 80 characters or fewer.").optional(),
   assignments: z.array(z.object({
     key: z.string(),
-    companyId: z.number().int().positive(),
+    companyId: z.number().int().nonnegative(),
     mtd: z.object({ year: z.number().int().min(2000).max(2100), month: z.number().int().min(1).max(12) }).nullable(),
   })).min(1),
 });
@@ -42,13 +46,23 @@ function statementImports(kind: ImportKind, { access, writer, fail, upload, uplo
     .replace(/Profit and Loss/g, reportLabel);
   const q = (text: string, params?: any[]) => query(sql(text), params);
   const dbq = (db: any, text: string, params?: any[]): Promise<{ rows: any[] }> => db.query(sql(text), params);
+  const group = kind === "budget";
   // Management sees every company; other roles only the company in scope.
-  const allowedCompanies = (req: any): Promise<number[]> =>
-    access({ ...req, query: { company: "all" } }, true).catch(() => access(req));
+  // The group budget needs group (management) access.
+  const allowedCompanies = async (req: any): Promise<number[]> => group
+    ? (await access({ ...req, query: { company: "all" } }, true), [GROUP_BUDGET_ID])
+    : access({ ...req, query: { company: "all" } }, true).catch(() => access(req));
   const companyAccess = async (req: any, companyId: number) => {
+    if (group) {
+      if (companyId !== GROUP_BUDGET_ID) throw fail("Budget is a consolidated budget for all companies.");
+      await access({ ...req, query: { company: "all" } }, true);
+      return companyId;
+    }
     const [id] = await access({ ...req, query: { company: String(companyId) } });
     return id as number;
   };
+  // Audit rows reference a real company; group budget entries are logged without one.
+  const auditCompany = (companyId: number) => group ? null : companyId;
 
   router.get(`/${route}`, async (req: any, res) => {
     const companies = await allowedCompanies(req);
@@ -63,10 +77,10 @@ function statementImports(kind: ImportKind, { access, writer, fail, upload, uplo
          count(*)::int AS period_count,
          count(w.version_id)::int AS active_count,
          (SELECT json_agg(x ORDER BY x.name) FROM (
-            SELECT c.id, c.name, string_agg(to_char(make_date(p2.year,p2.month,1),'Mon YYYY'),', ' ORDER BY p2.year,p2.month) AS months,
+            SELECT p2.company_id AS id, COALESCE(c.name,$2) AS name, string_agg(to_char(make_date(p2.year,p2.month,1),'Mon YYYY'),', ' ORDER BY p2.year,p2.month) AS months,
               array_agg(DISTINCT p2.filename) AS filenames
-            FROM profit_loss_import_periods p2 JOIN companies c ON c.id=p2.company_id
-            WHERE p2.version_id=v.id GROUP BY c.id,c.name) x) AS companies
+            FROM profit_loss_import_periods p2 LEFT JOIN companies c ON c.id=p2.company_id
+            WHERE p2.version_id=v.id GROUP BY p2.company_id,c.name) x) AS companies
        FROM profit_loss_import_versions v
        JOIN users u ON u.id=v.created_by
        LEFT JOIN users e ON e.id=v.edited_by
@@ -74,7 +88,7 @@ function statementImports(kind: ImportKind, { access, writer, fail, upload, uplo
        LEFT JOIN winners w ON w.version_id=v.id AND w.company_id=p.company_id AND w.year=p.year AND w.month=p.month
        WHERE NOT EXISTS (SELECT 1 FROM profit_loss_import_periods q WHERE q.version_id=v.id AND NOT q.company_id=ANY($1))
        GROUP BY v.id,u.name,e.name
-       ORDER BY v.id DESC LIMIT 50`, [companies]));
+       ORDER BY v.id DESC LIMIT 50`, [companies, GROUP_BUDGET.name]));
   });
 
   router.post(`/${route}/versions/:id/apply`, async (req: any, res) => {
@@ -87,7 +101,7 @@ function statementImports(kind: ImportKind, { access, writer, fail, upload, uplo
       await dbq(db, "UPDATE profit_loss_import_versions SET applied_at=now() WHERE id=$1", [id]);
       for (const companyId of companyIds)
         await dbq(db, "INSERT INTO audit_logs(company_id,user_id,action,entity,entity_id) VALUES($1,$2,'Apply Profit and Loss import version','profit_loss_import_version',$3)",
-          [companyId, req.user.id, String(id)]);
+          [auditCompany(companyId), req.user.id, String(id)]);
     });
     res.json({ ok: true, versionId: id });
   });
@@ -104,7 +118,7 @@ function statementImports(kind: ImportKind, { access, writer, fail, upload, uplo
       await dbq(db, "UPDATE profit_loss_import_versions SET name=$2 WHERE id=$1", [id, name || null]);
       for (const companyId of companyIds)
         await dbq(db, "INSERT INTO audit_logs(company_id,user_id,action,entity,entity_id) VALUES($1,$2,'Rename Profit and Loss import version','profit_loss_import_version',$3)",
-          [companyId, req.user.id, String(id)]);
+          [auditCompany(companyId), req.user.id, String(id)]);
     });
     res.json({ ok: true, versionId: id, name: name || null });
   });
@@ -117,11 +131,11 @@ function statementImports(kind: ImportKind, { access, writer, fail, upload, uplo
       if (files.some(f => !f.originalname.toLowerCase().endsWith(".xlsx"))) throw fail("Only .xlsx files are supported.");
       const chart = new Map((await q("SELECT code,name,category_id FROM shared_accounts")).map((a: any) => [a.code, a]));
       const allowed = await allowedCompanies(req);
-      const companies = await q("SELECT id,name,short_name FROM companies WHERE id=ANY($1) ORDER BY id", [allowed]);
+      const companies = group ? [GROUP_BUDGET] : await q("SELECT id,name,short_name FROM companies WHERE id=ANY($1) ORDER BY id", [allowed]);
       // Optional company chosen per file in the dialog (parallel to files).
       let chosen: (number | null)[] = [];
       if (req.body?.companyIds) {
-        const parsed = z.array(z.number().int().positive()).safeParse(JSON.parse(String(req.body.companyIds)));
+        const parsed = z.array(z.number().int().nonnegative()).safeParse(JSON.parse(String(req.body.companyIds)));
         if (!parsed.success || parsed.data.length !== files.length) throw fail("Each uploaded file must belong to one company.");
         if (parsed.data.some(id => !allowed.includes(id))) throw fail("Company access denied", 403);
         chosen = parsed.data;
@@ -133,7 +147,7 @@ function statementImports(kind: ImportKind, { access, writer, fail, upload, uplo
         catch (e: any) { throw fail(`${file.originalname}: unable to read workbook (${e.message}).`); }
         for (const entry of sheets) {
           entry.key = crypto.randomUUID();
-          entry.suggestedCompanyId = chosen[index] ?? suggestCompany([entry.filename.replace(/\.xlsx$/i, ""), entry.sheet], companies);
+          entry.suggestedCompanyId = group ? GROUP_BUDGET_ID : chosen[index] ?? suggestCompany([entry.filename.replace(/\.xlsx$/i, ""), entry.sheet], companies);
           entries.push(entry);
         }
       }
@@ -180,7 +194,7 @@ function statementImports(kind: ImportKind, { access, writer, fail, upload, uplo
         if (!entry) throw fail("Preview changed. Reset and upload again.", 409);
         const label = `${entry.filename} (${entry.sheet})`;
         if (entry.errors.length || entry.lines.some(l => l.errors.length)) throw fail(`${label} has errors. Correct the file, then Reset and upload again.`);
-        if (!active.has(a.companyId)) throw fail(`${label}: the selected company is disabled.`);
+        if (!group && !active.has(a.companyId)) throw fail(`${label}: the selected company is disabled.`);
         if (entry.lines.some(l => chart.get(l.code) !== l.category_id))
           throw fail("Chart of Accounts changed after preview. Reset and upload again.", 409);
         const amountColumns = entry.columns.filter(c => c.kind !== "ignored");
@@ -230,7 +244,7 @@ function statementImports(kind: ImportKind, { access, writer, fail, upload, uplo
          WHERE id=$1`, [versionId, req.user.id, name !== undefined, versionName]);
       for (const companyId of replaced)
         await dbq(db, "INSERT INTO audit_logs(company_id,user_id,action,entity,entity_id) VALUES($1,$2,$3,'profit_loss_import_version',$4)",
-          [companyId, req.user.id, versionId ? `Edit ${reportLabel} import version` : `Import ${reportLabel}`, String(version.id)]);
+          [auditCompany(companyId), req.user.id, versionId ? `Edit ${reportLabel} import version` : `Import ${reportLabel}`, String(version.id)]);
       const outcome = { versionId: version.id, name: versionName ?? (versionId ? (await dbq(db, "SELECT name FROM profit_loss_import_versions WHERE id=$1", [version.id])).rows[0].name : null), edited: !!versionId, companies: replaced.length, months: periods.size, values };
       await dbq(db, "UPDATE profit_loss_import_previews SET result=$2 WHERE id=$1", [preview.id, JSON.stringify(outcome)]);
       return outcome;

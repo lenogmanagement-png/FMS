@@ -89,9 +89,10 @@ export function calendarMonthsOf(period: Awaited<ReturnType<typeof resolvePeriod
 }
 
 // source "budget" reads only Budget imports (there is no budget ledger).
-export async function loadMonthlyProfitLoss(db: PoolClient, companyId: number, year: number, options: ReportOptions & { source?: "profit_loss" | "budget" } = {}) {
+// periodCompanyId: whose financial year end sets the columns (the group budget has no company of its own).
+export async function loadMonthlyProfitLoss(db: PoolClient, companyId: number, year: number, options: ReportOptions & { source?: "profit_loss" | "budget"; periodCompanyId?: number } = {}) {
     const source = options.source ?? "profit_loss";
-    const period = await resolvePeriod(db, companyId, year, options);
+    const period = await resolvePeriod(db, options.periodCompanyId ?? companyId, year, options);
     const accounts = (await db.query("SELECT code,parent_code,category_id FROM shared_accounts WHERE category_id IN (7,8,9,10,11,12)")).rows;
     const amounts = source === "budget" ? [] : (await db.query(
       `SELECT a.code,p.month,
@@ -185,12 +186,21 @@ export function monthlyReportRoute(router: Router, path: string, load: { single:
   });
 }
 
+// Budget is one consolidated group budget (stored under company 0), so it is only served for company=all.
+const GROUP_BUDGET_ID = 0;
+
 export function profitLossMonthly(deps: any) {
   const router = Router();
-  for (const [path, source] of [["/profit-loss/monthly", "profit_loss"], ["/budget/monthly", "budget"]] as const)
-    monthlyReportRoute(router, path, {
-      single: (db, ids, year, options) => loadMonthlyProfitLoss(db, ids[0], year, { ...options, source }),
-      consolidated: (db, ids, year, options) => loadConsolidatedProfitLoss(db, ids, year, { ...options, source }),
-    }, deps);
+  monthlyReportRoute(router, "/profit-loss/monthly", {
+    single: (db, ids, year, options) => loadMonthlyProfitLoss(db, ids[0], year, options),
+    consolidated: (db, ids, year, options) => loadConsolidatedProfitLoss(db, ids, year, options),
+  }, deps);
+  monthlyReportRoute(router, "/budget/monthly", {
+    single: async () => { throw new RangeError("Budget is a consolidated budget for all companies. Use company=all."); },
+    consolidated: async (db, ids, year, options) => {
+      await checkConsolidatedFiscal(db, ids, options);
+      return { ...await loadMonthlyProfitLoss(db, GROUP_BUDGET_ID, year, { ...options, source: "budget", periodCompanyId: ids[0] }), companyId: "all", companyIds: ids };
+    },
+  }, deps);
   return router;
 }

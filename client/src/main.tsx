@@ -316,7 +316,6 @@ function App() {
     [profitLossConsolidated, setProfitLossConsolidated] = useState(false),
     [balanceSheetFiscalYear, setBalanceSheetFiscalYear] = useState(false),
     [balanceSheetConsolidated, setBalanceSheetConsolidated] = useState(false),
-    [budgetConsolidated, setBudgetConsolidated] = useState(false),
     [balanceSheetView, setBalanceSheetView] = useState<ProfitLossView>(() => {
       const [y, mo] = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kuala_Lumpur", year: "numeric", month: "2-digit" }).format(new Date()).split("-").map(Number);
       return { mode: "monthly", from: { year: y, month: 1 }, to: { year: y, month: mo } };
@@ -1374,7 +1373,7 @@ function App() {
               <button className="btn" onClick={() => go("finance")}>Back to Finance</button>
             </section>
           )}
-          {page === "finance-budget" && me.data.user.role !== "auditor" && companies.length > 0 && (
+          {page === "finance-budget" && ["director", "admin"].includes(me.data.user.role) && companies.length > 0 && (
             <div className="profit-loss-import-bar">
               <button className="btn primary" type="button" onClick={() => setImportKind("budget")}>
                 <Upload size={14} />Import Budget
@@ -1383,15 +1382,14 @@ function App() {
           )}
           {page === "finance-budget" && (
             <section className="panel" aria-label="Budget workspace">
+              {/* Budget is one consolidated budget for all companies, so there are no company tabs. */}
               {companiesQ.isPending ? <p role="status">Loading companies…</p> :
-                companiesQ.isError ? <p role="alert">Unable to load company tabs.</p> :
-                <CompanyReportTabs companies={companies} report="Budget" showCompanyTitle={false} variant="pill"
-                  leadingTab={companies.length > 1 ? CONSOLIDATED_TAB : undefined}
-                  selected={budgetConsolidated && companies.length > 1 ? String(CONSOLIDATED_TAB.id) : company}
-                  onSelect={id => { if (id === String(CONSOLIDATED_TAB.id)) setBudgetConsolidated(true); else { setBudgetConsolidated(false); setCompany(id); } }}
-                  renderContent={selectedCompany => <BudgetCategories key={selectedCompany.id}
-                    companyId={selectedCompany.id === CONSOLIDATED_TAB.id ? "all" : selectedCompany.id} accountsCompanyId={companies[0]?.id}
-                    year={year} onYearChange={setYear} />} />}
+                companiesQ.isError ? <p role="alert">Unable to load companies.</p> :
+                !companies.length ? <p role="status">No companies available.</p> :
+                <>
+                  <p className="profit-loss-period" aria-label="Budget scope">Consolidated budget · all companies</p>
+                  <BudgetCategories companyId="all" accountsCompanyId={companies[0].id} year={year} onYearChange={setYear} />
+                </>}
               <button className="btn" onClick={() => go("finance")}>Back to Finance</button>
             </section>
           )}
@@ -3453,7 +3451,7 @@ function App() {
         }} />}
       {importKind && <ProfitLossImportDialog kind={importKind}
         scopeCompanyId={(companies.find((c: any) => String(c.id) === company) ?? companies[0])?.id}
-        companies={companies}
+        companies={importKind === "budget" ? [{ id: 0, name: "Consolidated (all companies)", short_name: "Group" }] : companies}
         onClose={() => setImportKind(null)}
         onApplied={versionId => notify(`Version ${versionId} applied. ${IMPORT_KINDS[importKind].report} now shows its figures.`)}
         onImported={result => {
@@ -3461,7 +3459,8 @@ function App() {
           setImportKind(null);
           queryClient.invalidateQueries({ queryKey: [cfg.reportKey] });
           queryClient.invalidateQueries({ queryKey: [cfg.versionsKey] });
-          notify(result.edited ? `${result.name || `Version ${result.versionId}`} updated: ${result.months} company-month${result.months === 1 ? "" : "s"} replaced for ${result.companies} compan${result.companies === 1 ? "y" : "ies"}.` : `${result.name || `Version ${result.versionId}`} saved: ${result.months} company-month${result.months === 1 ? "" : "s"} across ${result.companies} compan${result.companies === 1 ? "y" : "ies"}.`);
+          if (importKind === "budget") notify(`${result.name || `Version ${result.versionId}`} ${result.edited ? "updated" : "saved"}: ${result.months} month${result.months === 1 ? "" : "s"} of consolidated budget.`);
+          else notify(result.edited ? `${result.name || `Version ${result.versionId}`} updated: ${result.months} company-month${result.months === 1 ? "" : "s"} replaced for ${result.companies} compan${result.companies === 1 ? "y" : "ies"}.` : `${result.name || `Version ${result.versionId}`} saved: ${result.months} company-month${result.months === 1 ? "" : "s"} across ${result.companies} compan${result.companies === 1 ? "y" : "ies"}.`);
         }} />}
       {accountImportTarget && <AccountImportDialog
         companyId={accountImportTarget.id} companyName={accountImportTarget.name}

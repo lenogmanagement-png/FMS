@@ -100,5 +100,6 @@ Upload versions can have an optional user-chosen name (set on Upload, editable v
 
 Balance Sheet and Budget have their own imports with the same workflow as Profit and Loss (preview, company per file, blocked on invalid lines, named versions, edit/apply), each with separate version numbering (user request 2026-11-26).
 - Balance Sheet: AutoCount export has one undated "This Year / Balance" column, so the user picks the "as at" month. Figures are month-end balances: quarter/year columns show the latest month with figures, never a sum, and there is no Total column. Months without an import show "—" (no ledger fallback). AutoCount's uncoded PROFIT/(LOSS) row is stored per period and shown as a row under Retained Earnings.
-- Budget: the user's own flat file ("Acc. Code" column, unlabelled description, one Excel-date column per month). Amounts are each account's own figure; Sales Adjustment is negated like the P&L import. No ledger fallback.
+- Budget is ONE consolidated group budget, not per company (user correction 2026-11-27): no company tabs, one upload row, stored under company 0, only management can import.
+- Budget file: the user's own flat file ("Acc. Code" column, unlabelled description, one Excel-date column per month). Amounts are each account's own figure; Sales Adjustment is negated like the P&L import. No ledger fallback.
 **Why:** the user asked for imports "with the same logic as Profit and Loss" and supplied these sample layouts.

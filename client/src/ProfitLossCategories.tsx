@@ -174,7 +174,14 @@ function ReportAccountCategories({ companyId, accountsCompanyId, report, names, 
   // Only month headings and the period come from the server for Balance Sheet; no amounts exist yet.
   const reportData = figures ? monthly.data : undefined;
   // Balance Sheet figures are balances: a quarter or year shows its closing month, never a sum.
-  const columns = reportData ? columnsForView(reportData, view?.mode ?? "monthly", report === "Balance Sheet") : undefined;
+  const viewColumns = reportData ? columnsForView(reportData, view?.mode ?? "monthly", report === "Balance Sheet") : undefined;
+  // Balance Sheet shows 0 (not "—") for months without imported figures (user request).
+  const zeroFill = (values: (string | null)[]) => values.map(v => v ?? "0");
+  const columns = viewColumns && report === "Balance Sheet" ? {
+    ...viewColumns,
+    accounts: Object.fromEntries(Object.entries(viewColumns.accounts as Record<string, (string | null)[]>).map(([code, values]) => [code, zeroFill(values)])),
+    categoryTotals: Object.fromEntries(Object.entries((viewColumns.categoryTotals ?? {}) as Record<string, (string | null)[]>).map(([id, values]) => [id, zeroFill(values)])),
+  } : viewColumns;
   const displayed = ordered.map(c => c.name === "Other Assets" ? { ...c, name: "Other Asset" } : c);
   return <>
     {fiscalYear && monthly.data?.period && <p className="profit-loss-period" role="status" aria-label="Fiscal year period">

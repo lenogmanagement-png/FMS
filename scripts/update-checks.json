@@ -1,0 +1,6 @@
+{
+  "checks": [
+    { "name": "Typecheck", "cmd": "npm run check" },
+    { "name": "Unit tests", "cmd": "npx vitest run tests/account-hierarchy.test.ts tests/company-year-end.test.ts tests/fiscal-year.test.ts tests/report-period.test.ts tests/report-row-visibility.test.ts" }
+  ]
+}

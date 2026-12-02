@@ -64,7 +64,8 @@ export function buildMonthlyProfitLoss(accounts: ReportAccount[], amounts: Amoun
   };
 }
 
-export type ReportOptions = { fiscalYear?: boolean; now?: Date; range?: { from: { year: number; month: number }; to: { year: number; month: number } } };
+// fiscalEndYear: which fiscal year (by the calendar year it ends in); default is the company's current one.
+export type ReportOptions = { fiscalYear?: boolean; fiscalEndYear?: number; now?: Date; range?: { from: { year: number; month: number }; to: { year: number; month: number } } };
 
 // Report columns for a company: calendar year, its fiscal year, or a custom month range.
 export async function resolvePeriod(db: PoolClient, companyId: number, year: number, options: ReportOptions) {
@@ -74,7 +75,7 @@ export async function resolvePeriod(db: PoolClient, companyId: number, year: num
       const company = (await db.query("SELECT year_end,year_end_year FROM companies WHERE id=$1", [companyId])).rows[0];
       if (!company?.year_end) throw new Error("Set the company's financial year end in Workspace → Companies first.");
       yearEnd = company.year_end;
-      endYear = company.year_end_year;
+      endYear = options.fiscalEndYear ?? company.year_end_year;
     }
     return options.range ? customPeriod(options.range.from, options.range.to) : reportPeriod(year, yearEnd, options.now, endYear);
 }
@@ -181,8 +182,10 @@ export function monthlyReportRoute(router: Router, path: string, load: { single:
         return res.json(await run(range.from.year, { range }));
       }
       const fiscalYear = z.enum(["true", "false"]).default("false").parse(req.query.fiscalYear) === "true";
-      const year = fiscalYear ? 0 : z.coerce.number().int().min(2000).max(2100).parse(req.query.year);
-      res.json(await run(year, { fiscalYear }));
+      const yearParam = z.coerce.number().int().min(2000).max(2100);
+      const year = fiscalYear ? 0 : yearParam.parse(req.query.year);
+      const fiscalEndYear = fiscalYear && req.query.fiscalEndYear !== undefined ? yearParam.parse(req.query.fiscalEndYear) : undefined;
+      res.json(await run(year, { fiscalYear, fiscalEndYear }));
     } catch (e) { if (e instanceof RangeError) throw fail(e.message); throw e; }
   });
 }

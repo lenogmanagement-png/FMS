@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { GroupedAccountsTable } from "./GroupedAccountsTable";
 import { accountHierarchy } from "./account-hierarchy";
 
@@ -30,10 +30,12 @@ async function load(path: string) {
   return response.json();
 }
 
-export function ProfitLossCategories({ companyId, accountsCompanyId, year, onYearChange, fiscalYear, onFiscalYearChange, view, onViewChange, report = "Profit and Loss" }: {
+export function ProfitLossCategories({ companyId, accountsCompanyId, year, onYearChange, fiscalYear, onFiscalYearChange, fiscalEndYear, onFiscalEndYearChange, view, onViewChange, report = "Profit and Loss" }: {
   report?: "Profit and Loss" | "Balance Sheet";
   companyId: number | "all"; accountsCompanyId?: number; year: number; onYearChange: (year: number) => void;
   fiscalYear: boolean; onFiscalYearChange: (enabled: boolean) => void;
+  // Chosen fiscal year (calendar year it ends in); null = the company's current fiscal year.
+  fiscalEndYear: number | null; onFiscalEndYearChange: (year: number) => void;
   view: ProfitLossView; onViewChange: (view: ProfitLossView) => void;
 }) {
   const custom = view.mode === "custom";
@@ -42,6 +44,11 @@ export function ProfitLossCategories({ companyId, accountsCompanyId, year, onYea
   const [allExpanded, setAllExpanded] = useState(true);
   const [parentExpansion, setParentExpansion] = useState<{ expanded: boolean; level?: number; revision: number }>();
   const [level, setLevel] = useState("");
+  // The fiscal year actually shown (from the server), used when none has been chosen yet.
+  const [fiscalPeriod, setFiscalPeriod] = useState<{ year: number; yearEnd: string } | null>(null);
+  const fiscalValue = fiscalEndYear ?? fiscalPeriod?.year;
+  // Short label so it fits the control; the period line below the controls shows the exact dates.
+  const fiscalOptionLabel = (endYear: number) => `FY ${endYear}`;
   // Deepest account level across the report's categories (shared chart, cached query).
   const chart = useQuery({ queryKey: ["accounts", String(accountsCompanyId ?? companyId)],
     queryFn: () => load(`/api/accounts?company=${accountsCompanyId ?? companyId}`) });
@@ -60,11 +67,17 @@ export function ProfitLossCategories({ companyId, accountsCompanyId, year, onYea
       <MonthYearPicker label="From" value={view.from} onChange={from => onViewChange({ ...view, from })} />
       <MonthYearPicker label="To" value={view.to} onChange={to => onViewChange({ ...view, to })} />
     </> : <>
-    <label className="field profit-loss-year"><span>Financial year</span>
-      <select aria-label="Financial year" value={year} disabled={fiscalYear} onChange={event => onYearChange(Number(event.target.value))}>
+    {fiscalYear ? <label className="field profit-loss-year"><span>Fiscal year</span>
+      <select aria-label="Fiscal year" value={fiscalValue ?? ""} disabled={fiscalValue === undefined}
+        onChange={event => onFiscalEndYearChange(Number(event.target.value))}>
+        {fiscalValue === undefined && <option value="">Loading…</option>}
+        {Array.from({ length: 101 }, (_, index) => 2000 + index).map(value => <option key={value} value={value}>{fiscalOptionLabel(value)}</option>)}
+      </select>
+    </label> : <label className="field profit-loss-year"><span>Financial year</span>
+      <select aria-label="Financial year" value={year} onChange={event => onYearChange(Number(event.target.value))}>
         {Array.from({ length: 101 }, (_, index) => 2000 + index).map(value => <option key={value} value={value}>{value}</option>)}
       </select>
-    </label>
+    </label>}
     <label className="profit-loss-zero"><input type="checkbox" checked={fiscalYear}
       onChange={event => onFiscalYearChange(event.target.checked)} /> Fiscal Year</label>
     </>}
@@ -87,7 +100,7 @@ export function ProfitLossCategories({ companyId, accountsCompanyId, year, onYea
     {rangeError ? <p className="profit-loss-period" role="alert">{rangeError}</p> :
     <ReportAccountCategories companyId={companyId} accountsCompanyId={accountsCompanyId} report={report}
       names={report === "Balance Sheet" ? balanceSheetNames : categoryNames} monthlyYear={year}
-      fiscalYear={!custom && fiscalYear} view={view} includeZero={includeZero} parentExpansion={parentExpansion} onExpansionChange={setAllExpanded} />}
+      fiscalYear={!custom && fiscalYear} fiscalEndYear={fiscalEndYear} onFiscalPeriod={setFiscalPeriod} view={view} includeZero={includeZero} parentExpansion={parentExpansion} onExpansionChange={setAllExpanded} />}
   </>;
 }
 
@@ -134,18 +147,18 @@ export function BalanceSheetCategories(props: Omit<Parameters<typeof ProfitLossC
   return <ProfitLossCategories {...props} report="Balance Sheet" />;
 }
 
-function ReportAccountCategories({ companyId, accountsCompanyId, report, names, monthlyYear, fiscalYear = false, view, includeZero = true, parentExpansion, onExpansionChange, figures = true }: {
+function ReportAccountCategories({ companyId, accountsCompanyId, report, names, monthlyYear, fiscalYear = false, fiscalEndYear = null, onFiscalPeriod, view, includeZero = true, parentExpansion, onExpansionChange, figures = true }: {
   figures?: boolean;
   view?: ProfitLossView;
   companyId: number | "all"; accountsCompanyId?: number; report: string; names: string[]; monthlyYear?: number; includeZero?: boolean;
   parentExpansion?: { expanded: boolean; revision: number }; onExpansionChange?: (expanded: boolean) => void;
-  fiscalYear?: boolean;
+  fiscalYear?: boolean; fiscalEndYear?: number | null; onFiscalPeriod?: (period: { year: number; yearEnd: string }) => void;
 }) {
   const endpoint = report === "Balance Sheet" ? "balance-sheet" : report === "Budget" ? "budget" : "profit-loss";
   const monthly = useQuery({
-    queryKey: [`${endpoint}-monthly`, String(companyId), view?.mode === "custom" ? `${monthParam(view.from)}..${monthParam(view.to)}` : fiscalYear ? "fiscal" : monthlyYear],
+    queryKey: [`${endpoint}-monthly`, String(companyId), view?.mode === "custom" ? `${monthParam(view.from)}..${monthParam(view.to)}` : fiscalYear ? `fiscal:${fiscalEndYear ?? "current"}` : monthlyYear],
     queryFn: () => load(`/api/${endpoint}/monthly?company=${companyId}&${view?.mode === "custom" ? `from=${monthParam(view.from)}&to=${monthParam(view.to)}`
-      : fiscalYear ? "fiscalYear=true" : `year=${monthlyYear}`}`),
+      : fiscalYear ? `fiscalYear=true${fiscalEndYear ? `&fiscalEndYear=${fiscalEndYear}` : ""}` : `year=${monthlyYear}`}`),
     enabled: monthlyYear !== undefined && figures,
   });
   const accounts = useQuery({
@@ -160,6 +173,9 @@ function ReportAccountCategories({ companyId, accountsCompanyId, report, names, 
   // AutoCount's uncoded PROFIT/(LOSS) row sits under Retained Earnings (stored under an empty code).
   // Memoised: the table resets its expand/collapse state whenever the account list changes identity.
   const hasProfitLoss = report === "Balance Sheet" && figures && !!monthly.data?.accounts?.[""];
+  const fiscalPeriod = fiscalYear && monthly.data?.period?.mode === "fiscal" ? monthly.data.period : null;
+  useEffect(() => { if (fiscalPeriod) onFiscalPeriod?.({ year: fiscalPeriod.year, yearEnd: fiscalPeriod.yearEnd }); },
+    [fiscalPeriod?.year, fiscalPeriod?.yearEnd]);
   const reportAccounts = useMemo(() => {
     const retainedEarnings = categories.data?.find((c: { name: string }) => c.name === "Retained Earnings");
     return hasProfitLoss && accounts.data && retainedEarnings
@@ -185,7 +201,7 @@ function ReportAccountCategories({ companyId, accountsCompanyId, report, names, 
   const displayed = ordered.map(c => c.name === "Other Assets" ? { ...c, name: "Other Asset" } : c);
   return <>
     {fiscalYear && monthly.data?.period && <p className="profit-loss-period" role="status" aria-label="Fiscal year period">
-      Current fiscal year: <strong>{monthly.data.period.label}</strong> · Company year end: {monthly.data.period.yearEnd}
+      {fiscalEndYear ? "Fiscal year" : "Current fiscal year"}: <strong>{monthly.data.period.label}</strong> · Company year end: {monthly.data.period.yearEnd}
     </p>}
     {view?.mode === "custom" && monthly.data?.period && <p className="profit-loss-period" role="status" aria-label="Custom period">
       Showing <strong>{monthly.data.period.label}</strong>

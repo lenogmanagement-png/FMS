@@ -313,8 +313,10 @@ function App() {
     [page, setPage] = useState("dashboard"),
     [year, setYear] = useState(2026),
     [profitLossFiscalYear, setProfitLossFiscalYear] = useState(false),
+    [profitLossFiscalEndYear, setProfitLossFiscalEndYear] = useState<number | null>(null),
     [profitLossConsolidated, setProfitLossConsolidated] = useState(false),
     [balanceSheetFiscalYear, setBalanceSheetFiscalYear] = useState(false),
+    [balanceSheetFiscalEndYear, setBalanceSheetFiscalEndYear] = useState<number | null>(null),
     [balanceSheetConsolidated, setBalanceSheetConsolidated] = useState(false),
     [balanceSheetView, setBalanceSheetView] = useState<ProfitLossView>(() => {
       const [y, mo] = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kuala_Lumpur", year: "numeric", month: "2-digit" }).format(new Date()).split("-").map(Number);
@@ -1346,6 +1348,7 @@ function App() {
                     companyId={selectedCompany.id === CONSOLIDATED_TAB.id ? "all" : selectedCompany.id} accountsCompanyId={companies[0]?.id}
                     year={year} onYearChange={setYear}
                     fiscalYear={profitLossFiscalYear} onFiscalYearChange={setProfitLossFiscalYear}
+                    fiscalEndYear={profitLossFiscalEndYear} onFiscalEndYearChange={setProfitLossFiscalEndYear}
                     view={profitLossView} onViewChange={setProfitLossView} />} />}
               <button className="btn" onClick={() => go("finance")}>Back to Finance</button>
             </section>
@@ -1369,6 +1372,7 @@ function App() {
                     companyId={selectedCompany.id === CONSOLIDATED_TAB.id ? "all" : selectedCompany.id} accountsCompanyId={companies[0]?.id}
                     year={year} onYearChange={setYear}
                     fiscalYear={balanceSheetFiscalYear} onFiscalYearChange={setBalanceSheetFiscalYear}
+                    fiscalEndYear={balanceSheetFiscalEndYear} onFiscalEndYearChange={setBalanceSheetFiscalEndYear}
                     view={balanceSheetView} onViewChange={setBalanceSheetView} />} />}
               <button className="btn" onClick={() => go("finance")}>Back to Finance</button>
             </section>

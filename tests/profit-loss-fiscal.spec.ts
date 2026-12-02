@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { reportPeriod } from "../server/report-period";
 
-test("Fiscal Year disables the calendar dropdown and follows each company's year end", async ({ page }) => {
+test("Fiscal Year swaps in a fiscal year dropdown and follows each company's year end", async ({ page }) => {
   await page.request.post("/api/auth/login", { data: { email: "director@lenog.demo", password: "LenogDemo2026!" } });
   const companies = await (await page.request.get("/api/companies")).json();
   await page.goto("/");
@@ -12,13 +12,14 @@ test("Fiscal Year disables the calendar dropdown and follows each company's year
   await expect(fiscal).not.toBeChecked();
   await year.selectOption("2020");
   await expect(table.locator("thead th.account-month-cell").first()).toHaveText("Jan 2020");
+  const fiscalSelect = page.getByLabel("Fiscal year", { exact: true });
   await fiscal.check();
-  await expect(year).toBeDisabled();
-  await expect(year).toHaveCSS("cursor", "not-allowed");
+  await expect(year).toHaveCount(0);
+  await expect(fiscalSelect).toBeEnabled();
   for (const company of companies.slice(0, 2)) {
     await page.getByRole("tab", { name: company.short_name || company.name, exact: true }).click();
     await expect(fiscal).toBeChecked();
-    await expect(year).toBeDisabled();
+    await expect(year).toHaveCount(0);
     const expected = reportPeriod(0, company.year_end, undefined, company.year_end_year);
     const data = await (await page.request.get(`/api/profit-loss/monthly?company=${company.id}&fiscalYear=true&year=invalid`)).json();
     expect(data.period.start).toBe(expected.start);
@@ -29,6 +30,15 @@ test("Fiscal Year disables the calendar dropdown and follows each company's year
       [...data.netProfitAfterTaxTotals, data.netProfitAfterTaxTotals.reduce((t: number, v: string) => t + Number(v), 0)]
         .map((v: string | number) => Number(v).toLocaleString("en-MY", { minimumFractionDigits: 2, maximumFractionDigits: 2 })));
   }
+  // Choosing a fiscal year shows that year's period.
+  const company = companies[1];
+  const earlier = reportPeriod(0, company.year_end, undefined, 2024);
+  await expect(fiscalSelect).toHaveValue(String(reportPeriod(0, company.year_end, undefined, company.year_end_year).year));
+  await fiscalSelect.selectOption("2024");
+  await expect(page.getByRole("status", { name: "Fiscal year period" })).toContainText(earlier.label);
+  await expect(table.locator("thead .account-month-cell")).toHaveText([...earlier.months.map(m => m.label), "Total"]);
+  const chosen = await (await page.request.get(`/api/profit-loss/monthly?company=${company.id}&fiscalYear=true&fiscalEndYear=2024`)).json();
+  expect(chosen.period.start).toBe(earlier.start);
   await page.screenshot({ path: "test-results/profit-loss-fiscal.png" });
   await fiscal.uncheck();
   await expect(year).toBeEnabled();

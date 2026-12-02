@@ -13,9 +13,13 @@ test("Fiscal Year swaps in a fiscal year dropdown and follows each company's yea
   await year.selectOption("2020");
   await expect(table.locator("thead th.account-month-cell").first()).toHaveText("Jan 2020");
   const fiscalSelect = page.getByLabel("Fiscal year", { exact: true });
+  // The period row is always present, so the table stays in place when Fiscal Year is toggled.
+  const tableTop = (await table.boundingBox())!.y;
   await fiscal.check();
   await expect(year).toHaveCount(0);
   await expect(fiscalSelect).toBeEnabled();
+  await expect(page.getByRole("status", { name: "Fiscal year period" })).toBeVisible();
+  expect((await table.boundingBox())!.y).toBe(tableTop);
   for (const company of companies.slice(0, 2)) {
     await page.getByRole("tab", { name: company.short_name || company.name, exact: true }).click();
     await expect(fiscal).toBeChecked();
@@ -45,6 +49,7 @@ test("Fiscal Year swaps in a fiscal year dropdown and follows each company's yea
   await expect(year).toHaveValue("2020");
   await expect(table.locator("thead th.account-month-cell").first()).toHaveText("Jan 2020");
   await expect(page.getByRole("status", { name: "Fiscal year period" })).toHaveCount(0);
+  await expect(page.getByRole("status", { name: "Calendar year period" })).toContainText("1 Jan 2020 – 31 Dec 2020");
   await year.selectOption("2035");
   await expect(table.locator("thead th.account-month-cell").first()).toHaveText("Jan 2035");
 });

@@ -206,6 +206,11 @@ function ReportAccountCategories({ companyId, accountsCompanyId, report, names, 
     {view?.mode === "custom" && monthly.data?.period && <p className="profit-loss-period" role="status" aria-label="Custom period">
       Showing <strong>{monthly.data.period.label}</strong>
     </p>}
+    {/* Profit and Loss / Balance Sheet always keep a period row so the table doesn't shift when Fiscal Year is toggled. */}
+    {report !== "Budget" && !fiscalYear && view?.mode !== "custom" && monthly.data?.period &&
+      <p className="profit-loss-period" role="status" aria-label="Calendar year period">
+        Calendar year: <strong>{monthly.data.period.label}</strong>
+      </p>}
     {reportData?.importedMonths?.length > 0 && <p className="profit-loss-period" role="status" aria-label="Imported figures">
       File version: <strong>{[...new Map<number, string>(reportData.importedMonths
         .map((m: { versionId: number; versionName: string }) => [m.versionId, m.versionName])).entries()]

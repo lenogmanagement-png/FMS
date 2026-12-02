@@ -1,21 +1,35 @@
 import { Router } from "express";
 import crypto from "node:crypto";
 import { transaction } from "./db";
-import { requireChartManager, lockSharedChart, sharedChartSnapshot, deleteSharedChart } from "./shared-accounts";
+import { requireChartManager, lockSharedChart, sharedChartSnapshot, deleteSharedChart, linkedImportVersions, resettableAccountCount } from "./shared-accounts";
 
 export function accountReset({ access, writer, fail }: any) {
   const router = Router();
+  const versionLabel = (v: { report: string; id: number; name: string | null }) => `${v.report} Version ${v.id}${v.name ? ` (${v.name})` : ""}`;
+  const blockIfLinked = async (db: any) => {
+    const linked = await linkedImportVersions(db);
+    if (linked.length) throw fail(`Reset is unavailable while uploaded figures use the Chart of Accounts. Unlink ${linked.map(versionLabel).join(", ")} first.`, 409);
+  };
+  // Whether Reset can be used: blocked while any uploaded version is still linked.
+  router.get("/accounts/reset-status", async (req: any, res) => {
+    await access(req);
+    const linked = await transaction(async db => linkedImportVersions(db));
+    res.json({ linked, available: !linked.length, message: linked.length
+      ? `Unlink ${linked.map(versionLabel).join(", ")} before resetting the Chart of Accounts.` : null });
+  });
   router.post("/accounts/reset-preview", async (req: any, res) => {
     requireChartManager(req.user);
     const [cid] = await access(req);
     const preview = await transaction(async db => {
       await lockSharedChart(db);
+      await blockIfLinked(db);
       const summary = await sharedChartSnapshot(db);
-      if (!summary.count) throw fail("There are no shared accounts to reset.");
+      const count = await resettableAccountCount(db);
+      if (!count) throw fail("There are no shared accounts to reset.");
       const id = crypto.randomUUID();
       await db.query("INSERT INTO account_reset_previews(id,company_id,user_id,snapshot) VALUES($1,$2,$3,$4)",
         [id, cid, req.user.id, summary.snapshot]);
-      return { id, count: summary.count, companyCount: summary.companyCount, scope: "all-companies" };
+      return { id, count, kept: summary.count - count, companyCount: summary.companyCount, scope: "all-companies" };
     });
     res.json(preview);
   });
@@ -35,6 +49,7 @@ export function accountReset({ access, writer, fail }: any) {
         // Match import lock ordering: previews before accounts.
         await db.query("LOCK TABLE account_import_previews IN SHARE ROW EXCLUSIVE MODE");
         await db.query("LOCK TABLE accounts IN SHARE ROW EXCLUSIVE MODE");
+        await blockIfLinked(db);
         const summary = await sharedChartSnapshot(db);
         if (summary.snapshot !== preview.snapshot) throw fail("Accounts or companies changed after the warning. Cancel and review the reset again.", 409);
         // Foreign keys deliberately prevent deleting accounts used by financial records.

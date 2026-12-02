@@ -302,8 +302,6 @@ function UploadVersions({ kind, scopeCompanyId, disabled, onApplied, onEdit, edi
   const cfg = IMPORT_KINDS[kind];
   const queryClient = useQueryClient();
   const [confirming, setConfirming] = useState<{ id: number; action: "apply" | "unlink" } | null>(null);
-  // Unlink is offered on Profit and Loss only (user request).
-  const canUnlink = kind === "profit_loss";
   const [renaming, setRenaming] = useState<{ id: number; name: string } | null>(null);
   const versions = useQuery<Version[]>({
     queryKey: [cfg.versionsKey],
@@ -324,6 +322,7 @@ function UploadVersions({ kind, scopeCompanyId, disabled, onApplied, onEdit, edi
       setConfirming(null);
       queryClient.invalidateQueries({ queryKey: [cfg.versionsKey] });
       queryClient.invalidateQueries({ queryKey: [cfg.reportKey] });
+      queryClient.invalidateQueries({ queryKey: ["accounts-reset-status"] });
       if (action === "apply") onApplied(id);
     },
   });
@@ -384,8 +383,8 @@ function UploadVersions({ kind, scopeCompanyId, disabled, onApplied, onEdit, edi
                     aria-label={`Edit version ${v.id}`} onClick={() => onEdit(v)}>{editingId === v.id ? "Editing" : "Edit"}</button>
                   <button className="btn" type="button" disabled={disabled || apply.isPending || v.active_count === v.period_count}
                     aria-label={`Apply version ${v.id}`} onClick={() => { apply.reset(); setConfirming({ id: v.id, action: "apply" }); }}>Apply</button>
-                  {canUnlink && <button className="btn" type="button" disabled={disabled || apply.isPending || v.active_count === 0}
-                    aria-label={`Unlink version ${v.id}`} onClick={() => { apply.reset(); setConfirming({ id: v.id, action: "unlink" }); }}>Unlink</button>}
+                  <button className="btn" type="button" disabled={disabled || apply.isPending || v.active_count === 0}
+                    aria-label={`Unlink version ${v.id}`} onClick={() => { apply.reset(); setConfirming({ id: v.id, action: "unlink" }); }}>Unlink</button>
                 </>}
               </td>
             </tr>;

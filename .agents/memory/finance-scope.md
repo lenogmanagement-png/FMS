@@ -104,5 +104,11 @@ Balance Sheet and Budget have their own imports with the same workflow as Profit
 - Budget file: the user's own flat file ("Acc. Code" column, unlabelled description, one Excel-date column per month). Amounts are each account's own figure; Sales Adjustment is negated like the P&L import. No ledger fallback.
 **Why:** the user asked for imports "with the same logic as Profit and Loss" and supplied these sample layouts.
 
-Unlink (Profit and Loss upload versions, user request 2026-12-02): unlinking immediately makes the version's company-months read as if no file was uploaded (zero, since there is no ledger data), even if an older version covers the same months. The version and its files are kept; Apply re-links it. The button is shown on Profit and Loss only.
+Unlink (Profit and Loss upload versions, user request 2026-12-02): unlinking immediately makes the version's company-months read as if no file was uploaded (zero, since there is no ledger data), even if an older version covers the same months. The version and its files are kept; Apply re-links it. Unlink is now offered on Balance Sheet and Budget too (2026-12-02), because unlinking frees the chart for a reset.
 **Why:** the user asked for "resets everything to zero as if there was no file uploaded".
+
+Chart of Accounts Reset (user request 2026-12-02): Reset is disabled while any upload version (P&L, BS, Budget) is still linked and the latest applied version for at least one company-month. Once everything is unlinked, Reset is allowed. Import values keep account codes as plain text (no foreign key), so unlinked versions survive a reset. Apply re-checks every code against the current chart and its report categories, using the same rules as a new upload.
+Reset keeps the demo ledger's accounts and their parents (journals, documents, bank accounts, ledger budgets use them). Deleting them would mean deleting ledger records, so they stay.
+**Why:** the user wants to reset and re-upload the chart after unlinking, and re-applied files must be validated like new uploads.
+
+Fiscal Year dropdown (P&L and BS): when Fiscal Year is ticked, a separate "Fiscal year" select appears. FY N means the fiscal year ending in calendar year N. A period row always sits above the table so the table does not jump.

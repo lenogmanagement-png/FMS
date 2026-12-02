@@ -7,8 +7,8 @@ import { Decimal, money } from "./money";
 // under their parent, and AutoCount parent rows already include their children.
 
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
-const PL_CATEGORIES = [7, 8, 9, 10, 11, 12];
-const BS_CATEGORIES = [1, 2, 3, 4, 5, 6, 13];
+export const PL_CATEGORIES = [7, 8, 9, 10, 11, 12];
+export const BS_CATEGORIES = [1, 2, 3, 4, 5, 6, 13];
 const ASSET_CATEGORIES = [3, 4, 5];
 export type StatementKind = "profit_loss" | "balance_sheet";
 const SALES_ADJUSTMENT = 8;

@@ -392,6 +392,12 @@ function App() {
     enabled: !!me.data && company !== "all",
   });
   const accounts = accountsQ.data ?? [];
+  // Reset is only available once no uploaded statement version still uses the chart.
+  const resetStatusQ = useQuery<{ available: boolean; message: string | null }>({
+    queryKey: ["accounts-reset-status", page],
+    queryFn: () => api("/api/accounts/reset-status?" + scope),
+    enabled: !!me.data && page === "chart-accounts" && company !== "all",
+  });
   const categoriesQ = useQuery({
     queryKey: ["account-categories"],
     queryFn: () => api("/api/account-categories"),
@@ -1113,7 +1119,8 @@ function App() {
             </div>
             {!["finance", "consolidated", "profit-loss", "balance-sheet", "finance-budget", "companies"].includes(page) && <div className="heading-actions">
               {page === "chart-accounts" && canManageChart && <button className="btn account-reset-danger"
-                disabled={group || !current || !accountsQ.isSuccess || !accounts.length}
+                disabled={group || !current || !accountsQ.isSuccess || !accounts.length || !resetStatusQ.data?.available}
+                title={resetStatusQ.data?.message ?? undefined}
                 onClick={() => setAccountResetTarget({ id: company, name: current.name })}>Reset</button>}
               {page === "chart-accounts" && canManageChart && <button className="btn"
                 disabled={group || !current}
@@ -3450,7 +3457,7 @@ function App() {
         companyId={accountResetTarget.id} companyName={accountResetTarget.name}
         onClose={() => setAccountResetTarget(null)}
         onReset={count => {
-          refresh(); setAccountCategoryFilter("all"); setSearch(""); setAccountResetTarget(null);
+          refresh(); qc.invalidateQueries({ queryKey: ["accounts-reset-status"] }); setAccountCategoryFilter("all"); setSearch(""); setAccountResetTarget(null);
           notify(`${count} shared accounts deleted for all companies. Category headings have been kept.`);
         }} />}
       {importKind && <ProfitLossImportDialog kind={importKind}

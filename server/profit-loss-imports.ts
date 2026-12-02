@@ -4,7 +4,7 @@ import fs from "node:fs/promises";
 import { z } from "zod";
 import { query, transaction } from "./db";
 import { lockSharedChart } from "./shared-accounts";
-import { parseStatementWorkbook, suggestCompany, type ImportKind, type StatementEntry } from "./profit-loss-import-parser";
+import { BS_CATEGORIES, PL_CATEGORIES, parseStatementWorkbook, suggestCompany, type ImportKind, type StatementEntry } from "./profit-loss-import-parser";
 
 // Profit and Loss, Balance Sheet and Budget imports share one workflow; each has
 // its own tables (and so its own version numbers) and route prefix.
@@ -98,6 +98,20 @@ function statementImports(kind: ImportKind, { access, writer, fail, upload, uplo
     if (!companyIds.length) throw fail("Upload version not found.", 404);
     for (const companyId of companyIds) await companyAccess(req, companyId);
     await transaction(async db => {
+      // Re-applying runs the same account checks as a new upload, against the current chart.
+      await lockSharedChart(db);
+      const problems = (await dbq(db, `SELECT DISTINCT v.account_code AS code, s.code IS NULL AS missing
+        FROM profit_loss_import_values v LEFT JOIN shared_accounts s ON s.code=v.account_code
+        WHERE v.version_id=$1 AND (s.code IS NULL OR s.category_id IS NULL OR NOT s.category_id=ANY($2)) ORDER BY 1`,
+        [id, kind === "balance_sheet" ? BS_CATEGORIES : PL_CATEGORIES])).rows;
+      if (problems.length) {
+        const list = (rows: any[]) => rows.slice(0, 10).map(r => r.code).join(", ") + (rows.length > 10 ? ` and ${rows.length - 10} more` : "");
+        const missing = problems.filter(p => p.missing), wrong = problems.filter(p => !p.missing);
+        throw fail(`Version ${id} cannot be applied: ${[
+          missing.length ? `account${missing.length > 1 ? "s" : ""} ${list(missing)} ${missing.length > 1 ? "are" : "is"} not in the Chart of Accounts` : "",
+          wrong.length ? `account${wrong.length > 1 ? "s" : ""} ${list(wrong)} ${wrong.length > 1 ? "are" : "is"} not assigned to a ${kind === "balance_sheet" ? "Balance Sheet" : "Profit and Loss"} category` : "",
+        ].filter(Boolean).join("; ")}. Update the Chart of Accounts, or upload a corrected file.`, 409);
+      }
       await dbq(db, "UPDATE profit_loss_import_versions SET applied_at=now(), unlinked_at=NULL WHERE id=$1", [id]);
       for (const companyId of companyIds)
         await dbq(db, "INSERT INTO audit_logs(company_id,user_id,action,entity,entity_id) VALUES($1,$2,'Apply Profit and Loss import version','profit_loss_import_version',$3)",

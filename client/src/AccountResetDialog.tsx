@@ -3,7 +3,7 @@ import { useState } from "react";
 export function AccountResetDialog({ companyId, companyName, onClose, onReset }: {
   companyId: string; companyName: string; onClose: () => void; onReset: (count: number) => void;
 }) {
-  const [preview, setPreview] = useState<{ id: string; count: number; companyCount: number } | null>(null);
+  const [preview, setPreview] = useState<{ id: string; count: number; kept: number; companyCount: number } | null>(null);
   const [confirmation, setConfirmation] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -29,9 +29,9 @@ export function AccountResetDialog({ companyId, companyName, onClose, onReset }:
       <div id="reset-warning">
         <p><strong>Warning: this affects ALL companies, including archived companies.</strong></p>
         <p>This permanently deletes the shared Chart of Accounts and every company's account records, including uploaded, manually created, parent and child accounts—not just the selected company or visible rows.</p>
-        <p>Category headings and financial records are kept. If any company has accounts linked to financial records, budgets or bank accounts, the entire reset is blocked. This cannot be undone here.</p>
+        <p>Category headings and financial records are kept. Accounts used by journal entries, documents, bank accounts or ledger budgets (and their parent accounts) are also kept. Uploaded Profit and Loss, Balance Sheet and Budget versions stay in their upload lists; applying one again checks its accounts against the new Chart of Accounts first. This cannot be undone here.</p>
       </div>
-      {preview && <label className="field"><span>Type RESET ALL COMPANIES to delete {preview.count} shared accounts across {preview.companyCount} companies</span>
+      {preview && <label className="field"><span>Type RESET ALL COMPANIES to delete {preview.count} shared accounts across {preview.companyCount} companies{preview.kept > 0 ? ` (${preview.kept} accounts used by financial records are kept)` : ""}</span>
         <input autoFocus value={confirmation} onChange={e => setConfirmation(e.target.value)} disabled={busy} autoComplete="off" />
       </label>}
       {error && <p role="alert">{error}</p>}

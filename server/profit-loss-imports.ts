@@ -73,9 +73,9 @@ function statementImports(kind: ImportKind, { access, writer, fail, upload, uplo
          SELECT DISTINCT ON (p.company_id,p.year,p.month) p.company_id,p.year,p.month,p.version_id
          FROM profit_loss_import_periods p JOIN profit_loss_import_versions v ON v.id=p.version_id
          ORDER BY p.company_id,p.year,p.month,v.applied_at DESC,v.id DESC)
-       SELECT v.id,v.name,v.created_at,v.applied_at,v.edited_at,v.filenames,u.name AS created_by,e.name AS edited_by,
+       SELECT v.id,v.name,v.created_at,v.applied_at,v.edited_at,v.unlinked_at,v.filenames,u.name AS created_by,e.name AS edited_by,
          count(*)::int AS period_count,
-         count(w.version_id)::int AS active_count,
+         count(w.version_id) FILTER (WHERE v.unlinked_at IS NULL)::int AS active_count,
          (SELECT json_agg(x ORDER BY x.name) FROM (
             SELECT p2.company_id AS id, COALESCE(c.name,$2) AS name, string_agg(to_char(make_date(p2.year,p2.month,1),'Mon YYYY'),', ' ORDER BY p2.year,p2.month) AS months,
               array_agg(DISTINCT p2.filename) AS filenames
@@ -98,9 +98,26 @@ function statementImports(kind: ImportKind, { access, writer, fail, upload, uplo
     if (!companyIds.length) throw fail("Upload version not found.", 404);
     for (const companyId of companyIds) await companyAccess(req, companyId);
     await transaction(async db => {
-      await dbq(db, "UPDATE profit_loss_import_versions SET applied_at=now() WHERE id=$1", [id]);
+      await dbq(db, "UPDATE profit_loss_import_versions SET applied_at=now(), unlinked_at=NULL WHERE id=$1", [id]);
       for (const companyId of companyIds)
         await dbq(db, "INSERT INTO audit_logs(company_id,user_id,action,entity,entity_id) VALUES($1,$2,'Apply Profit and Loss import version','profit_loss_import_version',$3)",
+          [auditCompany(companyId), req.user.id, String(id)]);
+    });
+    res.json({ ok: true, versionId: id });
+  });
+
+  // Unlink: the version stays the latest for its months but its figures stop being used,
+  // so those months read as if no file was uploaded. Files are kept; Apply re-links.
+  router.post(`/${route}/versions/:id/unlink`, async (req: any, res) => {
+    writer(req.user);
+    const id = z.coerce.number().int().positive().parse(req.params.id);
+    const companyIds = (await q("SELECT DISTINCT company_id FROM profit_loss_import_periods WHERE version_id=$1", [id])).map((r: any) => r.company_id);
+    if (!companyIds.length) throw fail("Upload version not found.", 404);
+    for (const companyId of companyIds) await companyAccess(req, companyId);
+    await transaction(async db => {
+      await dbq(db, "UPDATE profit_loss_import_versions SET applied_at=now(), unlinked_at=now() WHERE id=$1", [id]);
+      for (const companyId of companyIds)
+        await dbq(db, "INSERT INTO audit_logs(company_id,user_id,action,entity,entity_id) VALUES($1,$2,'Unlink Profit and Loss import version','profit_loss_import_version',$3)",
           [auditCompany(companyId), req.user.id, String(id)]);
     });
     res.json({ ok: true, versionId: id });

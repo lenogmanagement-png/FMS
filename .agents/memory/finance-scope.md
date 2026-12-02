@@ -103,3 +103,6 @@ Balance Sheet and Budget have their own imports with the same workflow as Profit
 - Budget is ONE consolidated group budget, not per company (user correction 2026-11-27): no company tabs, one upload row, stored under company 0, only management can import.
 - Budget file: the user's own flat file ("Acc. Code" column, unlabelled description, one Excel-date column per month). Amounts are each account's own figure; Sales Adjustment is negated like the P&L import. No ledger fallback.
 **Why:** the user asked for imports "with the same logic as Profit and Loss" and supplied these sample layouts.
+
+Unlink (Profit and Loss upload versions, user request 2026-12-02): unlinking immediately makes the version's company-months read as if no file was uploaded (zero, since there is no ledger data), even if an older version covers the same months. The version and its files are kept; Apply re-links it. The button is shown on Profit and Loss only.
+**Why:** the user asked for "resets everything to zero as if there was no file uploaded".

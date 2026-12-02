@@ -288,7 +288,7 @@ export function ProfitLossImportDialog({ kind = "profit_loss", scopeCompanyId, c
 }
 
 type Version = {
-  id: number; name: string | null; created_at: string; applied_at: string; edited_at: string | null; edited_by: string | null; filenames: string[]; created_by: string;
+  id: number; name: string | null; created_at: string; applied_at: string; edited_at: string | null; unlinked_at: string | null; edited_by: string | null; filenames: string[]; created_by: string;
   period_count: number; active_count: number; companies: { id: number; name: string; months: string; filenames: string[] }[];
 };
 const versionLabel = (v: { id: number; name: string | null }) => v.name || `Version ${v.id}`;
@@ -301,7 +301,9 @@ function UploadVersions({ kind, scopeCompanyId, disabled, onApplied, onEdit, edi
 }) {
   const cfg = IMPORT_KINDS[kind];
   const queryClient = useQueryClient();
-  const [confirming, setConfirming] = useState<number | null>(null);
+  const [confirming, setConfirming] = useState<{ id: number; action: "apply" | "unlink" } | null>(null);
+  // Unlink is offered on Profit and Loss only (user request).
+  const canUnlink = kind === "profit_loss";
   const [renaming, setRenaming] = useState<{ id: number; name: string } | null>(null);
   const versions = useQuery<Version[]>({
     queryKey: [cfg.versionsKey],
@@ -312,17 +314,17 @@ function UploadVersions({ kind, scopeCompanyId, disabled, onApplied, onEdit, edi
     },
   });
   const apply = useMutation({
-    mutationFn: async (id: number) => {
-      const r = await fetch(`/api/${cfg.api}/versions/${id}/apply?company=${scopeCompanyId}`, { method: "POST" });
+    mutationFn: async ({ id, action }: { id: number; action: "apply" | "unlink" }) => {
+      const r = await fetch(`/api/${cfg.api}/versions/${id}/${action}?company=${scopeCompanyId}`, { method: "POST" });
       const body = await r.json().catch(() => ({}));
-      if (!r.ok) throw Error(body.error || "Unable to apply this version.");
-      return id;
+      if (!r.ok) throw Error(body.error || `Unable to ${action} this version.`);
+      return { id, action };
     },
-    onSuccess: id => {
+    onSuccess: ({ id, action }) => {
       setConfirming(null);
       queryClient.invalidateQueries({ queryKey: [cfg.versionsKey] });
       queryClient.invalidateQueries({ queryKey: [cfg.reportKey] });
-      onApplied(id);
+      if (action === "apply") onApplied(id);
     },
   });
   const rename = useMutation({
@@ -348,7 +350,7 @@ function UploadVersions({ kind, scopeCompanyId, disabled, onApplied, onEdit, edi
         <table aria-label="Upload versions">
           <thead><tr>{["Version", "Uploaded", "By", "Companies", "Status", ""].map(h => <th key={h}>{h}</th>)}</tr></thead>
           <tbody>{versions.data.map(v => {
-            const status = v.active_count === v.period_count ? "In use" : v.active_count > 0 ? `Partly in use (${v.active_count} of ${v.period_count} months)` : "Not in use";
+            const status = v.unlinked_at ? "Unlinked" : v.active_count === v.period_count ? "In use" : v.active_count > 0 ? `Partly in use (${v.active_count} of ${v.period_count} months)` : "Not in use";
             return <tr key={v.id} className={v.active_count ? "pl-version-active" : ""}>
               <td>{renaming?.id === v.id ? <form className="pl-version-rename" onSubmit={e => { e.preventDefault(); rename.mutate(renaming); }}>
                   <input type="text" autoFocus maxLength={80} value={renaming.name} disabled={rename.isPending}
@@ -372,22 +374,26 @@ function UploadVersions({ kind, scopeCompanyId, disabled, onApplied, onEdit, edi
               <td>{v.companies.map(c => <div key={c.name}>{c.name}</div>)}</td>
               <td>{status}</td>
               <td className="pl-import-actions">
-                {confirming === v.id ? <>
+                {confirming?.id === v.id ? <>
                   <button className="btn primary" type="button" disabled={disabled || apply.isPending}
-                    aria-label={`Confirm apply version ${v.id}`} onClick={() => apply.mutate(v.id)}>Confirm apply</button>
+                    aria-label={`Confirm ${confirming.action} version ${v.id}`} onClick={() => apply.mutate(confirming)}>
+                    {confirming.action === "apply" ? "Confirm apply" : "Confirm unlink"}</button>
                   <button className="btn" type="button" disabled={apply.isPending} onClick={() => setConfirming(null)}>Cancel</button>
                 </> : <>
                   <button className="btn" type="button" disabled={editDisabled || editingId === v.id}
                     aria-label={`Edit version ${v.id}`} onClick={() => onEdit(v)}>{editingId === v.id ? "Editing" : "Edit"}</button>
                   <button className="btn" type="button" disabled={disabled || apply.isPending || v.active_count === v.period_count}
-                    aria-label={`Apply version ${v.id}`} onClick={() => { apply.reset(); setConfirming(v.id); }}>Apply</button>
+                    aria-label={`Apply version ${v.id}`} onClick={() => { apply.reset(); setConfirming({ id: v.id, action: "apply" }); }}>Apply</button>
+                  {canUnlink && <button className="btn" type="button" disabled={disabled || apply.isPending || v.active_count === 0}
+                    aria-label={`Unlink version ${v.id}`} onClick={() => { apply.reset(); setConfirming({ id: v.id, action: "unlink" }); }}>Unlink</button>}
                 </>}
               </td>
             </tr>;
           })}</tbody>
         </table>
       </div>}
-    {confirming !== null && <p role="status">Applying Version {confirming} replaces the figures currently shown for its companies and months. Other versions are kept.</p>}
+    {confirming?.action === "apply" && <p role="status">Applying Version {confirming.id} replaces the figures currently shown for its companies and months. Other versions are kept.</p>}
+    {confirming?.action === "unlink" && <p role="status">Unlinking Version {confirming.id} immediately resets its companies and months to zero, as if no file was uploaded. The version is kept, so you can Apply it again later.</p>}
     {apply.isError && <p role="alert">{(apply.error as Error).message}</p>}
     {rename.isError && <p role="alert">{(rename.error as Error).message}</p>}
   </section>;

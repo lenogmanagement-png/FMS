@@ -113,7 +113,7 @@ export async function loadMonthlyProfitLoss(db: PoolClient, companyId: number, y
     const imported = (await db.query(
       `WITH wanted AS (SELECT * FROM jsonb_to_recordset($2::jsonb) AS w(month int,year int,"calendarMonth" int)),
        latest AS (
-         SELECT DISTINCT ON (w.month) w.month,p.version_id,p.year,p.month AS cm,v.created_at,v.name
+         SELECT DISTINCT ON (w.month) w.month,p.version_id,p.year,p.month AS cm,v.created_at,v.name,v.unlinked_at
          FROM wanted w JOIN ${source}_import_periods p ON p.company_id=$1 AND p.year=w.year AND p.month=w."calendarMonth"
          JOIN ${source}_import_versions v ON v.id=p.version_id
          ORDER BY w.month,v.applied_at DESC,p.version_id DESC)
@@ -121,6 +121,7 @@ export async function loadMonthlyProfitLoss(db: PoolClient, companyId: number, y
          COALESCE(json_agg(json_build_object('code',iv.account_code,'amount',iv.amount::text)) FILTER (WHERE iv.account_code IS NOT NULL),'[]') AS rows
        FROM latest l LEFT JOIN ${source}_import_values iv
          ON iv.version_id=l.version_id AND iv.company_id=$1 AND iv.year=l.year AND iv.month=l.cm
+       WHERE l.unlinked_at IS NULL -- unlinked: the month reads as if nothing was uploaded
        GROUP BY l.month,l.version_id,l.created_at,l.name`,
       [companyId, JSON.stringify(calendarMonths)])).rows;
     const importedMonths = new Set(imported.map(r => r.month));

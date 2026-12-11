@@ -278,10 +278,22 @@ export function parseBudgetSheet(sheet: ExcelJS.Worksheet, filename: string, cha
 }
 
 export type ImportKind = StatementKind | "budget";
-export async function parseStatementWorkbook(path: string, filename: string, chart: Map<string, ChartAccount>, kind: ImportKind = "profit_loss") {
+// The tutorial's practice files carry this line so they can never reach real figures.
+export const PRACTICE_FILE_MARK = "DEMO PRACTICE FILE";
+export const PRACTICE_FILE_ERROR = "This is the LFMS tutorial practice file with dummy figures. It can only be used inside a tutorial lesson.";
+function isPracticeSheet(sheet: ExcelJS.Worksheet) {
+  for (let r = 1; r <= Math.min(sheet.rowCount, 10); r++)
+    if (text(sheet.getRow(r).getCell(1)).toUpperCase().includes(PRACTICE_FILE_MARK)) return true;
+  return false;
+}
+export async function parseStatementWorkbook(path: string, filename: string, chart: Map<string, ChartAccount>, kind: ImportKind = "profit_loss",
+  { allowPractice = false }: { allowPractice?: boolean } = {}) {
   const workbook = new ExcelJS.Workbook();
   await workbook.xlsx.readFile(path);
   if (!workbook.worksheets.length) throw new Error(`${filename}: no worksheet found.`);
-  return workbook.worksheets.filter(s => s.rowCount > 0)
-    .map(s => kind === "budget" ? parseBudgetSheet(s, filename, chart) : parseStatementSheet(s, filename, chart, kind));
+  return workbook.worksheets.filter(s => s.rowCount > 0).map(s => {
+    const entry = kind === "budget" ? parseBudgetSheet(s, filename, chart) : parseStatementSheet(s, filename, chart, kind);
+    if (!allowPractice && isPracticeSheet(s)) entry.errors.unshift(PRACTICE_FILE_ERROR);
+    return entry;
+  });
 }

@@ -86,6 +86,11 @@ import { AccountResetDialog } from "./AccountResetDialog";
 import { companyYearEndYear, formatCompanyYearEnd } from "./company-year-end";
 import { ProfitLossCategories, BalanceSheetCategories, BudgetCategories } from "./ProfitLossCategories";
 import type { ProfitLossView } from "./profit-loss-view";
+import { TutorialProvider } from "./tutorial/tutorial-provider";
+import { TutorialButton } from "./tutorial/tutorial-launcher";
+import { registerNavigator, reportPage, takeStartPage } from "./tutorial/bridge";
+import { isTutorialActive } from "./tutorial/mode";
+import "./tutorial/tutorial.css";
 
 const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
@@ -310,7 +315,8 @@ function App() {
       return next;
     });
   const [company, setCompany] = useState("1"),
-    [page, setPage] = useState("dashboard"),
+    // A tutorial lesson remounts App and asks for its first page here.
+    [page, setPage] = useState(() => takeStartPage() ?? "dashboard"),
     [year, setYear] = useState(2026),
     [profitLossFiscalYear, setProfitLossFiscalYear] = useState(false),
     [profitLossFiscalEndYear, setProfitLossFiscalEndYear] = useState<number | null>(null),
@@ -548,6 +554,14 @@ function App() {
     setSearch("");
     setMobile(false);
   }
+  // The tutorial checks which page is open and offers "Take me there".
+  useEffect(() => reportPage(page), [page]);
+  useEffect(() => {
+    registerNavigator((p) => {
+      if (titles[p]) go(p);
+    });
+    return () => registerNavigator(null);
+  }, []);
   async function act(
     url: string,
     body: any = {},
@@ -877,6 +891,7 @@ function App() {
               {g.items.map(([id, label, Icon, parent]: any) => (
                 <button
                   key={id}
+                  data-tour={`nav:${id}`}
                   aria-label={label}
                   title={label}
                   className={"nav-item " + (parent ? "nav-subitem " : "") + (page === id ? "active" : "")}
@@ -905,6 +920,7 @@ function App() {
             <span>LFMS · Lenog</span>
             <button
               type="button"
+              data-tour="theme-toggle"
               className="theme-toggle"
               onClick={toggleTheme}
               title={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}
@@ -939,6 +955,7 @@ function App() {
             >
               <Menu size={20} />
             </button>
+            <TutorialButton />
             <div className="breadcrumb">
               Workspace
               <ChevronRight size={13} />
@@ -948,6 +965,7 @@ function App() {
           </div>
           <div className="top-actions">
             <button
+              data-tour="header-search"
               className="global-search-btn"
               onClick={() => setModal({ kind: "search" })}
               title="Search financial records (Ctrl+K)"
@@ -958,6 +976,7 @@ function App() {
             </button>
             <div className="company-control">
               <button
+                data-tour="header-company"
                 className="company-selector"
                 onClick={() => setCompanyOpen(!companyOpen)}
               >
@@ -1021,6 +1040,7 @@ function App() {
             </div>
             <div className="top-separator" />
             <button
+              data-tour="header-notifications"
               className="icon-btn notification-btn"
               title="Notifications"
               onClick={() => setNoticeOpen(!noticeOpen)}
@@ -1030,6 +1050,7 @@ function App() {
             </button>
             <div className="profile-control">
               <button
+                data-tour="header-user-menu"
                 className="avatar"
                 onClick={() => setProfileOpen(!profileOpen)}
                 title={me.data.user.name}
@@ -1052,6 +1073,8 @@ function App() {
                     onClick={async () => {
                       await api("/api/auth/logout", "POST");
                       sessionStorage.setItem("lfmsLoggedOut", "true");
+                      // Ends a running tutorial lesson before the queries reset.
+                      window.dispatchEvent(new Event("lfms-signed-out"));
                       queryClient.clear();
                       setProfileOpen(false);
                     }}
@@ -1112,7 +1135,7 @@ function App() {
                   ? "GROUP MANAGEMENT VIEW"
                   : (current?.name ?? "LENOG GROUP")}
                 <span className="live-dot" />{" "}
-                {me.data.demo ? "DEMO WORKSPACE" : "FINANCIAL WORKSPACE"}
+                {isTutorialActive() ? "TUTORIAL · DUMMY DATA" : me.data.demo ? "DEMO WORKSPACE" : "FINANCIAL WORKSPACE"}
               </div>
               <h1>{titles[page][0]}</h1>
               <p>{titles[page][1]}</p>
@@ -1142,6 +1165,7 @@ function App() {
               )}
               <div className="period-wrap">
                 <button
+                  data-tour="period"
                   className="btn period-btn"
                   onClick={() => setPeriodOpen(!periodOpen)}
                 >
@@ -1760,7 +1784,7 @@ function App() {
                   <span className="attention-dot" />
                   <strong>Needs your attention</strong>
                 </span>
-                <button onClick={() => go("approvals")}>
+                <button data-tour="attention-approvals" onClick={() => go("approvals")}>
                   <span className="count-badge amber">{k.pending ?? 0}</span>
                   Pending approvals
                   <ChevronRight size={14} />
@@ -5063,6 +5087,8 @@ function Modal({
 }
 createRoot(document.getElementById("root")!).render(
   <QueryClientProvider client={qc}>
-    <App />
+    <TutorialProvider>
+      <App />
+    </TutorialProvider>
   </QueryClientProvider>,
 );

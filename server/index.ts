@@ -998,6 +998,9 @@ app.post(
           );
         return { date, description, amount: money(raw) };
       });
+      // The tutorial's practice statement must never reach a real bank account.
+      if (preview.some(r => r.description.toUpperCase().startsWith("TUTORIAL PRACTICE")))
+        throw fail("This is the LFMS tutorial practice statement with dummy figures. It can only be used inside a tutorial lesson.");
       if (req.body.confirm !== "true") {
         res.json({ preview, count: preview.length });
         return;

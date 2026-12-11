@@ -32,6 +32,8 @@
   position: fixed;
   bottom: 16px;
   max-width: calc(100vw - 32px);
+  max-height: calc(100vh - 88px);
+  overflow-y: auto;
   z-index: calc(var(--tut-z) + 1);
   pointer-events: auto;
   background: var(--lf-card);
@@ -435,4 +437,12 @@
   color: var(--lf-muted);
   line-height: 1.5;
   text-align: justify;
+}
+
+.tut-download {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  text-decoration: none;
 }

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { CheckCircle2, ChevronDown, ChevronUp, GraduationCap, Lightbulb, X, XCircle } from "lucide-react";
+import { CheckCircle2, ChevronDown, Download, ChevronUp, GraduationCap, Lightbulb, X, XCircle } from "lucide-react";
 import { findTarget } from "./dom";
 import { UI, fill, tr } from "./i18n";
 import { LESSONS } from "./lessons";
@@ -97,8 +97,18 @@ export function TutorialOverlay() {
   const showAnswer = !!step?.answer && run.attempts >= WRONG_ATTEMPTS_BEFORE_ANSWER;
   const vw = window.innerWidth;
   const vh = window.innerHeight;
-  // Move the card to the left when the highlighted control sits under it.
-  const overlapsRight = !!rect && rect.left + rect.width > vw - CARD_W - 32 && rect.top + rect.height > vh - 380;
+  // The card sits bottom right, and moves to the next free corner when the
+  // highlighted control would be under it.
+  const CARD_H = 400;
+  const spots = [
+    { x: vw - CARD_W - 16, y: vh - CARD_H - 16, style: { right: 16, bottom: 16 } },
+    { x: 16, y: vh - CARD_H - 16, style: { left: 16, bottom: 16 } },
+    { x: vw - CARD_W - 16, y: 72, style: { right: 16, top: 72, bottom: "auto" } },
+    { x: 16, y: 72, style: { left: 16, top: 72, bottom: "auto" } },
+  ];
+  const covers = (x: number, y: number) =>
+    !!rect && rect.left < x + CARD_W + 12 && rect.left + rect.width > x - 12 && rect.top < y + CARD_H + 12 && rect.top + rect.height > y - 12;
+  const spot = spots.find((s) => !covers(s.x, s.y)) ?? spots[0];
   const nextLesson = LESSONS.find((l) => l.id !== run.lesson.id && !progress.some((p) => p.lessonId === l.id));
 
   return createPortal(
@@ -117,7 +127,7 @@ export function TutorialOverlay() {
         data-testid="tutorial-card"
         data-step={step?.id ?? ""}
         className="tut-card"
-        style={{ width: CARD_W, ...(overlapsRight ? { left: 16 } : { right: 16 }) }}
+        style={{ width: CARD_W, ...spot.style }}
       >
         <div className="tut-card-head">
           <GraduationCap size={16} />
@@ -199,6 +209,14 @@ export function TutorialOverlay() {
                   </h3>
                   <p className="tut-text">{tr(step.body, lang)}</p>
                 </div>
+
+                {step.download && (
+                  <a className="btn small tut-download" href={`/tutorial/${step.download.file}`} download={step.download.file}
+                    data-testid="tutorial-download">
+                    <Download size={14} />
+                    {tr(step.download.label, lang)}
+                  </a>
+                )}
 
                 {run.errors.length > 0 && (
                   <div className="tut-errors" data-testid="tutorial-errors">

@@ -22,10 +22,10 @@ const CAT = {
 const PL = [CAT.sales, CAT.salesAdjustment, CAT.cogs, CAT.otherIncome, CAT.expenses, CAT.tax];
 const BS = [CAT.capital, CAT.retained, CAT.nonCurrentAsset, CAT.otherAssets, CAT.currentAsset, CAT.currentLiability, CAT.nonCurrentLiability];
 
-type ChartRow = [code: string, name: string, type: string, category: number, parent: string | null, base: number];
+export type ChartRow = [code: string, name: string, type: string, category: number, parent: string | null, base: number];
 
 /** The DEMO chart: code, name, engine type, category, parent, typical monthly amount for DEMO Alpha. */
-const CHART: ChartRow[] = [
+export const CHART: ChartRow[] = [
   ["1000", "Cash at bank", "asset", CAT.currentAsset, null, 2_450_000],
   ["1100", "Trade receivables", "asset", CAT.currentAsset, null, 910_000],
   ["1150", "Intercompany receivables", "asset", CAT.currentAsset, null, 120_000],
@@ -278,4 +278,10 @@ export function plFigure(companyId: number | "all", month: number, key: string):
   const report = profitLossReport(ids, periodOf({ year: LAST_IMPORTED.year, month: 1 }, 12, "calendar", LAST_IMPORTED.year), false);
   const value = Number((report[key] as string[])[month - 1]);
   return value.toLocaleString("en-MY", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+/** One account's own figure for a company and month, as the reports use it. */
+export function accountFigure(companyId: number, code: string, year: number, month: number): Decimal {
+  const row = CHART.find((r) => r[0] === code);
+  return row ? figure(row[5], companyId, code, year, month) : new Decimal(0);
 }

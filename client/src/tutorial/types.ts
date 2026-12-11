@@ -66,6 +66,8 @@ export interface LessonStep {
   hint?: Text;
   /** Shown after three wrong attempts. */
   answer?: Text;
+  /** A practice file the card offers to download (a name under client/public/tutorial/). */
+  download?: { file: string; label: Text };
   /** Runs once when the step opens, e.g. to note how the screen looked before. */
   onEnter?: (memory: LessonMemory) => void;
 }

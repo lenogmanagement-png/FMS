@@ -15,6 +15,7 @@ import { setTutorialActive } from "./mode";
 import {
   clearTutorialCookie,
   installSandbox,
+  loadFixtures,
   setTutorialCookie,
   uninstallSandbox,
   type SandboxResponse,
@@ -135,6 +136,9 @@ export function TutorialProvider({ children }: { children: ReactNode }) {
   const [progress, setProgress] = useState<LessonProgress[]>([]);
   const [progressLoaded, setProgressLoaded] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
+  useEffect(() => {
+    if (pickerOpen) loadFixtures().catch(() => undefined);
+  }, [pickerOpen]);
   // Bumped on every start and exit. The app below is keyed on it, so every
   // screen remounts and fetches again: from the fake server when a lesson
   // starts, from the real one when it ends. Nothing from one side can linger
@@ -243,8 +247,8 @@ export function TutorialProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  const start = useCallback(
-    (lessonId: string, restored = false) => {
+  const begin = useCallback(
+    (lessonId: string, restored: boolean) => {
       const lesson = findLesson(lessonId);
       const user = realUserRef.current;
       if (!lesson || !user) return;
@@ -282,6 +286,16 @@ export function TutorialProvider({ children }: { children: ReactNode }) {
       requestStartPage(lesson.startPage);
     },
     [sandboxBefore, sandboxAfter, qc],
+  );
+  // The dummy data loads on first use (usually already fetched when the picker opened).
+  const start = useCallback(
+    (lessonId: string, restored = false) => {
+      loadFixtures().then(
+        () => begin(lessonId, restored),
+        (e) => console.error("The tutorial's dummy data could not load.", e),
+      );
+    },
+    [begin],
   );
 
   const exit = useCallback(() => {

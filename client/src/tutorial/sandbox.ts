@@ -18,7 +18,19 @@
  */
 import type { SandboxRequest } from "./types";
 import { Routes, type Json, type SandboxContext, type SandboxResponse } from "./sandbox-kit";
-import { registerFixtures } from "./fixtures";
+
+// The dummy data is most of the tutorial's size, so it loads only when a
+// lesson is about to start, not with LFMS itself.
+type Fixtures = typeof import("./fixtures");
+let fixtures: Fixtures | null = null;
+let loading: Promise<Fixtures> | null = null;
+export function loadFixtures(): Promise<Fixtures> {
+  loading ??= import("./fixtures").then((m) => (fixtures = m)).catch((e) => {
+    loading = null;
+    throw e;
+  });
+  return loading;
+}
 
 export const TUTORIAL_COOKIE = "lfms_tutorial";
 
@@ -50,7 +62,8 @@ class FakeServer {
   ctx: SandboxContext;
   constructor(user: Json) {
     this.ctx = { user, userName: String(user.name ?? "You") };
-    registerFixtures(this.routes, this.ctx);
+    if (!fixtures) throw new Error("Tutorial dummy data is not loaded yet");
+    fixtures.registerFixtures(this.routes, this.ctx);
   }
   handle(req: SandboxRequest): SandboxResponse | null {
     return this.routes.handle(req);

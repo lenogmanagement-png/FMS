@@ -12,6 +12,8 @@
     "check": "tsc --noEmit",
     "admin:create": "tsx server/bootstrap.ts",
     "test:e2e": "playwright test",
+    "test:tutorial": "node scripts/test-tutorial.mjs",
+    "tutorial:practice-files": "tsx scripts/make-tutorial-practice-files.ts",
     "backup:verify": "tsx server/verify-backup.ts",
     "update": "node scripts/update-from-github.mjs"
   },

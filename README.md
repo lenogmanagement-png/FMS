@@ -53,6 +53,14 @@ Development opens a clearly labelled demo management session. Use the avatar to 
 - [Acceptance and test results](docs/TEST_RESULTS.md)
 - [Known limitations and production checklist](docs/READINESS.md)
 
+## New user tutorial
+
+A **Tutorial** button sits at the top left of the header on every page, and a one time "New to LFMS?" card offers the first lesson to anyone who has never finished one. Lessons run the real screens on dummy data held in the browser, so nothing a learner does is saved; the only record kept is which lessons each person has finished (`tutorial_progress`). Every step is checked before the lesson moves on, and the answer is shown after three wrong attempts. Lessons are in English and Bahasa Melayu.
+
+Three layers keep real records safe while a lesson runs: the browser answers every `/api` call itself (`client/src/tutorial/sandbox.ts`), the `lfms_tutorial` cookie rides on every request, and the server refuses any write carrying that cookie (`server/tutorial.ts`). Exports and PDFs are switched off during a lesson.
+
+Run `npm run test:tutorial` whenever a screen used by a lesson changes, and before publishing. It plays every lesson in a real browser, needs no database, and fails if a step cannot be completed or if any request reaches the network during a lesson. Every new lesson step needs one line in `scripts/test-tutorial.mjs`.
+
 ## Checks
 
 With the application running against an isolated **demo/test** PostgreSQL database:
@@ -61,6 +69,7 @@ With the application running against an isolated **demo/test** PostgreSQL databa
 npm run check
 npm test
 npm run test:e2e
+npm run test:tutorial
 npm run build
 npm run backup:verify
 ```

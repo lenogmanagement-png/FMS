@@ -27,6 +27,7 @@ import { profitLossMonthly } from "./profit-loss-monthly";
 import { balanceSheetMonthly } from "./balance-sheet-monthly";
 import { profitLossImports } from "./profit-loss-imports";
 import { financialYearEndSchema } from "./fiscal-year";
+import { tutorialProgress, tutorialWriteGuard } from "./tutorial";
 const uploadRoot = process.env.UPLOAD_DIR ?? path.resolve("uploads");
 await fs.mkdir(uploadRoot, { recursive: true });
 const app = express();
@@ -63,6 +64,9 @@ app.use("/api", (req, _res, next) => {
   }
   next();
 });
+// Refuses writes from a browser that is running the tutorial, before any
+// route can act on them. See server/tutorial.ts.
+app.use(tutorialWriteGuard);
 function sessionCookieOptions(req: express.Request): express.CookieOptions {
   const secure = req.secure || prod;
   return {
@@ -174,6 +178,9 @@ app.use("/api", async (req: any, res, next) => {
 app.get("/api/me", async (req: any, res) =>
   res.json({ user: req.user, demo, timezone: "Asia/Kuala_Lumpur" }),
 );
+// Every signed in user's own tutorial progress; no role check, since the
+// tutorial is open to everyone, auditors included.
+app.use("/api", tutorialProgress());
 app.post("/api/auth/logout", async (req, res) => {
   const t = req.cookies.lfms_session;
   if (t)
